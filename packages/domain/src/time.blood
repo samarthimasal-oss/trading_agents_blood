@@ -1,0 +1,79 @@
+namespace ta_domain
+
+@derive(Eq, Show, Copy)
+pub enum Timeframe { M1, M5, M15, M30, H1, H4, D1, W1, MN1 }
+
+@derive(Eq, Show, Copy)
+pub enum Side { Buy, Sell }
+
+pub fn parse_timeframe(s: str) -> Timeframe fails { std.Malformed } {
+    if s == "M1" { return .M1 }
+    if s == "M5" { return .M5 }
+    if s == "M15" { return .M15 }
+    if s == "M30" { return .M30 }
+    if s == "H1" { return .H1 }
+    if s == "H4" { return .H4 }
+    if s == "D1" { return .D1 }
+    if s == "W1" { return .W1 }
+    if s == "MN1" { return .MN1 }
+    fail std.Malformed { at: 0 }
+}
+
+pub fn timeframe_label(tf: Timeframe) -> str {
+    match tf {
+        .M1 => "M1"
+        .M5 => "M5"
+        .M15 => "M15"
+        .M30 => "M30"
+        .H1 => "H1"
+        .H4 => "H4"
+        .D1 => "D1"
+        .W1 => "W1"
+        .MN1 => "MN1"
+    }
+}
+
+pub fn timeframe_seconds(tf: Timeframe) -> u64 {
+    match tf {
+        .M1 => 60
+        .M5 => 300
+        .M15 => 900
+        .M30 => 1800
+        .H1 => 3600
+        .H4 => 14400
+        .D1 => 86400
+        .W1 => 604800
+        .MN1 => 2592000
+    }
+}
+
+pub fn parse_utc(s: str) -> std.time.Timestamp fails { std.Malformed } {
+    if s.len() < 19 { fail std.Malformed { at: 0 } }
+    let sep = s[10..11]
+    if sep != "T" && sep != " " { fail std.Malformed { at: 0 } }
+    let with_t = if sep == " " {
+        s.replace(" ", "T")
+    } else {
+        s.clone()
+    }
+    let normalized = if with_t.len() == 19 {
+        "${with_t}Z"
+    } else if with_t.ends_with("Z") {
+        with_t
+    } else {
+        fail std.Malformed { at: 0 }
+    }
+    try {
+        std.time.parse_rfc3339(normalized)?
+    } catch {
+        _ => fail std.Malformed { at: 0 }
+    }
+}
+
+pub fn format_utc(ts: std.time.Timestamp) -> str {
+    std.time.format_rfc3339(ts)
+}
+
+pub fn is_at_or_after(now: std.time.Timestamp, boundary: std.time.Timestamp) -> bool {
+    now.ns >= boundary.ns
+}

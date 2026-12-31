@@ -1,0 +1,46 @@
+namespace ta_domain
+
+test "timeframes parse and map to seconds" {
+    assert ta_domain.parse_timeframe("M15")? == .M15
+    assert ta_domain.timeframe_label(.M15) == "M15"
+    assert ta_domain.timeframe_seconds(.M1) == 60
+    assert ta_domain.timeframe_seconds(.M15) == 900
+    assert ta_domain.timeframe_seconds(.H1) == 3600
+    assert ta_domain.timeframe_seconds(.D1) == 86400
+}
+
+test "invalid timeframe fails" {
+    try {
+        let _ = ta_domain.parse_timeframe("M7")?
+        assert false
+    } catch {
+        e => { assert e == std.Malformed { at: 0 } }
+    }
+}
+
+test "trial1 cutoff parses in UTC and boundary is inclusive" {
+    let cutoff = ta_domain.parse_utc("2027-01-27 23:59:00")?
+    let before = ta_domain.parse_utc("2027-01-27T23:58:59Z")?
+    let after = ta_domain.parse_utc("2027-01-27T23:59:00Z")?
+    assert ta_domain.format_utc(cutoff) == "2027-01-27T23:59:00Z"
+    assert !ta_domain.is_at_or_after(before, cutoff)
+    assert ta_domain.is_at_or_after(after, cutoff)
+}
+
+test "invalid UTC text fails" {
+    try {
+        let _ = ta_domain.parse_utc("not-a-date")?
+        assert false
+    } catch {
+        e => { assert e == std.Malformed { at: 0 } }
+    }
+}
+
+test "non-UTC offsets are rejected" {
+    try {
+        let _ = ta_domain.parse_utc("2027-01-27T23:59:00+02:00")?
+        assert false
+    } catch {
+        e => { assert e == std.Malformed { at: 0 } }
+    }
+}
