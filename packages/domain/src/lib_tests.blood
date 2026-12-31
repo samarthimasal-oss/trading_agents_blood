@@ -1,0 +1,5 @@
+namespace ta_domain
+
+test "domain package version" {
+    assert ta_domain.version() == "0.1.0"
+}
