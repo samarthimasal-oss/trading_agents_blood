@@ -1,0 +1,5 @@
+namespace ta_quant
+
+test "quant package version" {
+    assert ta_quant.version() == "0.1.0"
+}

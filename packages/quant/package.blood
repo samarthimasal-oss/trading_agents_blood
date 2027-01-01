@@ -1,0 +1,9 @@
+Package {
+    name: "ta_quant"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "ta_domain", source: .Path { path: "../domain" } }
+    ]
+}

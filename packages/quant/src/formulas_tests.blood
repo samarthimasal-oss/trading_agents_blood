@@ -1,0 +1,31 @@
+namespace ta_quant
+
+test "kelly fraction" {
+    let f = ta_quant.kelly_fraction(0.55, 1.0)
+    assert (f - 0.10).abs() < 1e-12
+    assert ta_quant.kelly_fraction(0.40, 1.0) == 0.0
+}
+
+test "sharpe is positive for positive drift" {
+    let r: Vec<f64> = [0.01, 0.02, -0.01, 0.03]
+    assert ta_quant.sharpe(r, 4) > 0.0
+}
+
+test "sortino positive and drawdown formula" {
+    let r: Vec<f64> = [0.1, -0.05, 0.02]
+    assert ta_quant.sortino(r, 4) > 0.0
+    let dd = ta_quant.max_drawdown([0.1, -0.2, 0.05])
+    assert (dd - 0.2).abs() < 1e-12
+}
+
+test "profit factor and expectancy" {
+    let r: Vec<f64> = [1.0, 1.0, -2.0]
+    assert ta_quant.profit_factor(r) == 1.0
+    assert (ta_quant.expectancy(r) - 0.0).abs() < 1e-12
+}
+
+test "information ratio positive" {
+    let r: Vec<f64> = [0.02, 0.01, -0.01, 0.03]
+    let b: Vec<f64> = [0.01, 0.01, 0.0, 0.01]
+    assert ta_quant.information_ratio(r, b, 4) > 0.0
+}
