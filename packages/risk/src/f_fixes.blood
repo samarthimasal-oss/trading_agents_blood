@@ -1,0 +1,26 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub struct FreezeDistance {
+    pub min_distance: f64
+    pub freezing_level: f64
+}
+
+pub fn effective_min_distance(f: FreezeDistance, price: f64, stop: f64) -> f64 {
+    let base = f.min_distance + f.freezing_level
+    let dist = (price - stop).abs()
+    if dist < base { return base }
+    dist
+}
+
+pub fn resize_if_stop_moved(entry_price: f64, final_stop: f64, original_stop: f64, notional: f64) -> f64 {
+    let orig_dist = (entry_price - original_stop).abs()
+    let final_dist = (entry_price - final_stop).abs()
+    if orig_dist <= 0.0 { return 0.0 }
+    if final_dist < orig_dist * 0.8 { return notional * 0.5 }
+    notional
+}
+
+pub fn close_prepare_ok(position_gone: bool) -> bool {
+    position_gone
+}
