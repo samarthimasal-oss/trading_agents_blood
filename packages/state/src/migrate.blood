@@ -1,0 +1,136 @@
+namespace ta_state
+
+@derive(Eq, Show, Copy)
+pub enum ImportKind { Sqlite, JsonState, BarCsv }
+
+@derive(Eq, Show)
+pub enum ImportDecision {
+    Plan { source: str, target: str, kind: ImportKind }
+    Skip { source: str, reason: str }
+}
+
+@derive(Eq, Show)
+pub struct MigrationPlan {
+    pub entries: Vec<ImportDecision>
+}
+
+priv fn rel_basename(rel: str) -> str {
+    let parts = std.text.split(rel, "/")
+    let name: str = ""
+    for part in parts {
+        name = part.clone()
+    }
+    name
+}
+
+priv fn plan_target(blood_root: str, rel: str) -> str {
+    let state_root = std.path.join(blood_root, "state")
+    let imported_root = std.path.join(state_root, "imported")
+    std.path.join(imported_root, rel)
+}
+
+priv fn is_secret_name(lower_name: str) -> bool {
+    lower_name == "config.json" || lower_name == "ea_token.txt" || lower_name == "token.txt"
+        || lower_name == "dashboard_token.txt" || lower_name.starts_with(".env")
+        || lower_name.ends_with(".log")
+}
+
+priv fn classify(rel: str, blood_root: str) -> ImportDecision {
+    let lower_rel = std.text.lower(rel)
+    if lower_rel.contains("trial1") {
+        return .Skip { source: rel.clone(), reason: "trial1_cache" }
+    }
+    let lower_name = std.text.lower(rel_basename(rel))
+    if is_secret_name(lower_name) {
+        return .Skip { source: rel.clone(), reason: "secret" }
+    }
+    if lower_name.ends_with(".pkl") {
+        return .Skip { source: rel.clone(), reason: "python_signal_cache" }
+    }
+    if lower_name.ends_with(".sqlite") || lower_name.ends_with(".sqlite3") {
+        return .Plan { source: rel.clone(), target: plan_target(blood_root, rel), kind: .Sqlite }
+    }
+    if lower_name.ends_with(".json") {
+        return .Plan { source: rel.clone(), target: plan_target(blood_root, rel), kind: .JsonState }
+    }
+    if lower_name.starts_with("bt_") && lower_name.ends_with(".csv") {
+        return .Plan { source: rel.clone(), target: plan_target(blood_root, rel), kind: .BarCsv }
+    }
+    .Skip { source: rel.clone(), reason: "unsupported" }
+}
+
+priv fn skip_tree_dir(name: str) -> bool {
+    name == ".git" || name == "node_modules" || name == "vendors" || name == "__pycache__"
+}
+
+priv fn collect_state_files(dir: str, rel_prefix: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    for entry in entries {
+        match entry.kind {
+            .Dir => {
+                if !skip_tree_dir(entry.name) {
+                    let child_dir = std.path.join(dir, entry.name)
+                    let child_rel = "${rel_prefix}/${entry.name}"
+                    collect_state_files(child_dir, child_rel, mut out)?
+                }
+            }
+            .File => {
+                out.push("${rel_prefix}/${entry.name}")
+            }
+            _ => ()
+        }
+    }
+}
+
+pub fn plan_migration(legacy_root: str, blood_root: str) -> MigrationPlan needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(legacy_root)? {
+        fail std.sys.IoError { kind: std.sys.IoKind.NotFound, path: legacy_root.clone() }
+    }
+    let rels = Vec.new<str>()
+    let state_dir = std.path.join(legacy_root, "state")
+    if std.sys.Fs.exists(state_dir)? {
+        collect_state_files(state_dir, "state", mut rels)?
+    }
+    let top = std.sys.Fs.list(legacy_root)?
+    for entry in top {
+        match entry.kind {
+            .File => rels.push(entry.name.clone())
+            _ => ()
+        }
+    }
+    rels.sort()
+    let entries = Vec.new<ImportDecision>()
+    for rel in rels {
+        entries.push(classify(rel, blood_root))
+    }
+    MigrationPlan { entries: entries }
+}
+
+priv fn kind_label(kind: ImportKind) -> str {
+    match kind {
+        .Sqlite => "sqlite"
+        .JsonState => "json_state"
+        .BarCsv => "bar_csv"
+    }
+}
+
+pub fn render_plan(plan: MigrationPlan) -> str {
+    let lines = Vec.new<str>()
+    let planned: u64 = 0
+    let skipped: u64 = 0
+    for entry in plan.entries {
+        match entry {
+            .Plan { source, kind, .. } => {
+                planned += 1
+                let label = kind_label(kind)
+                lines.push("plan ${source} ${label}")
+            }
+            .Skip { source, reason } => {
+                skipped += 1
+                lines.push("skip ${source} ${reason}")
+            }
+        }
+    }
+    lines.push("summary planned=${planned} skipped=${skipped}")
+    std.text.join(lines, "\n")
+}

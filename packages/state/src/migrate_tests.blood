@@ -1,0 +1,54 @@
+namespace ta_state
+
+test "migration plan imports safe state and bars" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-migrate")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let legacy = tmp.join("legacy")?
+        let blood = tmp.join("blood")?
+        std.sys.Fs.make_dir_all(tmp.join("legacy/state")?)?
+        std.sys.write_text(tmp.join("legacy/state/agents.sqlite")?, "placeholder")?
+        std.sys.write_text(tmp.join("legacy/state/live.json")?, "{}")?
+        std.sys.write_text(tmp.join("legacy/state/bt_XAUUSD.csv")?, "time,open,high,low,close,volume\n")?
+        let plan = ta_state.plan_migration(legacy, blood)?
+        let out = ta_state.render_plan(plan)
+        assert out.contains("plan state/agents.sqlite")
+        assert out.contains("plan state/live.json")
+        assert out.contains("plan state/bt_XAUUSD.csv")
+        assert !std.sys.Fs.exists(blood)?
+    }
+}
+
+test "migration plan skips trial1 secrets pickles and config" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-migrate-skip")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let legacy = tmp.join("legacy")?
+        let blood = tmp.join("blood")?
+        std.sys.Fs.make_dir_all(tmp.join("legacy/state")?)?
+        std.sys.write_text(tmp.join("legacy/state/bt_XAUUSD_trial1.csv")?, "x")?
+        std.sys.write_text(tmp.join("legacy/state/signals_XAUUSD_M15_trial1.pkl")?, "x")?
+        std.sys.write_text(tmp.join("legacy/state/dashboard_token.txt")?, "x")?
+        std.sys.write_text(tmp.join("legacy/state/agents.log")?, "x")?
+        std.sys.write_text(tmp.join("legacy/state/signals_XAUUSD_M15.pkl")?, "x")?
+        std.sys.write_text(tmp.join("legacy/config.json")?, "{}")?
+        let plan = ta_state.plan_migration(legacy, blood)?
+        let out = ta_state.render_plan(plan)
+        assert out.contains("skip state/bt_XAUUSD_trial1.csv trial1_cache")
+        assert out.contains("skip state/signals_XAUUSD_M15_trial1.pkl trial1_cache")
+        assert out.contains("skip state/dashboard_token.txt secret")
+        assert out.contains("skip state/agents.log secret")
+        assert out.contains("skip state/signals_XAUUSD_M15.pkl python_signal_cache")
+        assert out.contains("skip config.json secret")
+        assert !out.contains("plan ")
+    }
+}
+
+test "missing legacy root fails closed" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-migrate-missing")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let r = try { ta_state.plan_migration(tmp.join("missing")?, tmp.join("blood")?)? }
+        assert r.is_err()
+    }
+}
