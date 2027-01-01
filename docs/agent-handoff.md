@@ -8,7 +8,7 @@ abruptly.
 
 - As of: 2027-01-01
 - Slice 1 complete; Slice 2 core complete (voters, weighted consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian/F1-F4/AI veto complete; Slice 4 broker/execution idempotency/reconcile complete; Slice 5 validation/CI/multiple-testing/walk-forward complete; integration test added; API auth/redaction, forecast baseline, ops watchdog, UI scaffold complete
-- In progress: ops scheduler, API routes, UI pages, CLI wiring, full parity matrix completion
+- In progress: ops scheduler, API routes, UI pages, full parity matrix completion; quant plugin/CLI/skill scaffolding complete
 - Branch: `main`
 - Last completed slice commit: `e7ec659` (research integration)
 - Working tree: clean at the last completed task

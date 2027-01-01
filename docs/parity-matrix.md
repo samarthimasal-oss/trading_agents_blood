@@ -28,6 +28,8 @@ Remaining legacy test files are added by their owning slices.
 | `execution/` reconcile/close state | new (Slice 4) | complete only when position confirmed gone |
 | `research/` validation, CI, multiple testing, walk-forward | new (Slice 5) | synthetic fixtures only; no `trial1` |
 | `api/` auth/redaction; `ops/` watchdog; `forecast/` baseline; `ui/` scaffold | scaffolded (Slices 6-8) | fail-closed auth, token redaction, deterministic baseline |
+| `quant/` Kelly, Sharpe, Sortino, drawdown, PF, IR; CLI `quant kelly`/`quant report` | new (Slice 8) | Blood-native formulas; no Python runtime; plugin invokes the Blood CLI |
+| Claude Code/Kilo quant plugin skill/commands | new (Slice 8) | research-only, no live/funded changes, no `trial1` access |
 
 ### Adopted ideas (design/provenance, no code copied)
 

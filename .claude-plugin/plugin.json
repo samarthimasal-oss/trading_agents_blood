@@ -1,0 +1,13 @@
+{
+  "name": "blood-quant",
+  "version": "0.1.0",
+  "description": "Blood-native quant mathematics research commands for Claude Code (no live trading)",
+  "skills": [
+    "skills/quant-math/SKILL.md"
+  ],
+  "commands": [
+    "commands/quant-report.md",
+    "commands/quant-size.md",
+    "commands/backtest-check.md"
+  ]
+}
