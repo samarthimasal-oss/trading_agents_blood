@@ -1,0 +1,17 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub enum FundedStatus { Eligible, NotFunded, Blocked }
+
+@derive(Eq, Show)
+pub struct FundedRecord {
+    pub profile: str
+    pub funded_size: f64
+    pub trial_passed: bool
+}
+
+pub fn preflight(f: FundedRecord, funded_size_required: f64) -> FundedStatus {
+    if f.funded_size < funded_size_required { return FundedStatus.NotFunded }
+    if !f.trial_passed && f.funded_size > 0.0 { return FundedStatus.Blocked }
+    FundedStatus.Eligible
+}
