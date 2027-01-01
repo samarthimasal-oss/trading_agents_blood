@@ -1,0 +1,8 @@
+namespace ta_strategies
+
+test "arbiter requires agreement" {
+    let r = ta_strategies.arbitrate(ta_strategies.Vote.Buy, ta_strategies.Vote.Buy)
+    assert r.decision == ta_strategies.Vote.Buy
+    let h = ta_strategies.arbitrate(ta_strategies.Vote.Buy, ta_strategies.Vote.Sell)
+    assert h.decision == ta_strategies.Vote.Hold
+}

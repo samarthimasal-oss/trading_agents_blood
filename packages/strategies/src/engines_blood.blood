@@ -1,0 +1,49 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum Engine { Momentum, Breakout, Reversion, Volatility, Structure }
+
+@derive(Eq, Show, Copy)
+pub struct EngineResult {
+    pub engine: Engine
+    pub vote: ta_strategies.Vote
+    pub score: f64
+}
+
+pub fn engine_result(e: Engine, vote: ta_strategies.Vote, score: f64) -> EngineResult {
+    EngineResult { engine: e, vote: vote, score: score }
+}
+
+pub fn summarize(engines: Vec<EngineResult>) -> ta_strategies.Vote {
+    let b: u64 = 0
+    let s: u64 = 0
+    let h: u64 = 0
+    for r in engines {
+        match r.vote {
+            ta_strategies.Vote.Buy => { b = b + 1 }
+            ta_strategies.Vote.Sell => { s = s + 1 }
+            ta_strategies.Vote.Hold => { h = h + 1 }
+        }
+    }
+    if b > s && b > h { return ta_strategies.Vote.Buy }
+    if s > b && s > h { return ta_strategies.Vote.Sell }
+    ta_strategies.Vote.Hold
+}
+
+@derive(Eq, Show, Copy)
+pub struct ArbiterResult {
+    pub decision: ta_strategies.Vote
+    pub quant_vote: ta_strategies.Vote
+    pub research_vote: ta_strategies.Vote
+}
+
+pub fn arbitrate(quant: ta_strategies.Vote, research: ta_strategies.Vote) -> ArbiterResult {
+    let decision = if quant == ta_strategies.Vote.Hold || research == ta_strategies.Vote.Hold {
+        ta_strategies.Vote.Hold
+    } else if quant == research {
+        quant
+    } else {
+        ta_strategies.Vote.Hold
+    }
+    ArbiterResult { decision: decision, quant_vote: quant, research_vote: research }
+}
