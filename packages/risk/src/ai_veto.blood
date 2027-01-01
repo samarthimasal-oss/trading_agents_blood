@@ -1,0 +1,20 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub enum AiVetoStatus { Disabled, Unavailable, Allowed, Rejected }
+
+@derive(Eq, Show, Copy)
+pub struct AiVetoArtifact {
+    pub min_oos_auc: f64
+    pub threshold: f64
+    pub present: bool
+    pub valid: bool
+}
+
+pub fn ai_veto_status(artifact: AiVetoArtifact, enabled: bool, score: f64) -> AiVetoStatus {
+    if !enabled { return AiVetoStatus.Disabled }
+    if !artifact.present || !artifact.valid { return AiVetoStatus.Unavailable }
+    if artifact.min_oos_auc > 0.0 && score < artifact.min_oos_auc { return AiVetoStatus.Unavailable }
+    if score < artifact.threshold { return AiVetoStatus.Rejected }
+    AiVetoStatus.Allowed
+}
