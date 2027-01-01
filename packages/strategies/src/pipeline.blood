@@ -1,0 +1,25 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub struct PipelineRequest {
+    pub bars: u64
+    pub ensemble_weight: f64
+}
+
+@derive(Eq, Show, Copy)
+pub struct PipelineResult {
+    pub decision: ta_strategies.Vote
+    pub quant_vote: ta_strategies.Vote
+    pub research_vote: ta_strategies.Vote
+}
+
+pub fn run_pipeline(req: PipelineRequest) -> PipelineResult {
+    let quant = ta_strategies.Vote.Hold
+    let research = ta_strategies.Vote.Hold
+    let decided = ta_strategies.arbitrate(quant, research).decision
+    PipelineResult { decision: decided, quant_vote: quant, research_vote: research }
+}
+
+pub fn pipeline_decision(quant: ta_strategies.Vote, research: ta_strategies.Vote) -> ta_strategies.Vote {
+    ta_strategies.arbitrate(quant, research).decision
+}
