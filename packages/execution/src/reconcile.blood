@@ -10,6 +10,19 @@ pub struct Position {
     pub avg_price: f64
 }
 
+@derive(Eq, Show, Copy)
+pub enum CloseState { Pending, Complete, Reconciling }
+
+pub fn close_state(position_gone: bool, broker_qty: f64, expected_qty: f64) -> CloseState {
+    let r = reconcile(broker_qty, expected_qty)
+    if r == ReconcileResult.Match {
+        if position_gone { return CloseState.Complete }
+        return CloseState.Reconciling
+    }
+    if r == ReconcileResult.Unknown { return CloseState.Reconciling }
+    CloseState.Pending
+}
+
 pub fn reconcile(broker_qty: f64, expected_qty: f64) -> ReconcileResult {
     let diff = (broker_qty - expected_qty).abs()
     if diff < 1e-9 { return ReconcileResult.Match }

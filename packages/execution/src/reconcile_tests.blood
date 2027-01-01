@@ -1,0 +1,8 @@
+namespace ta_execution
+
+test "close complete only when gone and match" {
+    assert ta_execution.close_state(true, 1.0, 1.0) == ta_execution.CloseState.Complete
+    assert ta_execution.close_state(false, 1.0, 1.0) == ta_execution.CloseState.Reconciling
+    assert ta_execution.close_state(false, 2.0, 1.0) == ta_execution.CloseState.Pending
+    assert ta_execution.close_state(false, -1.0, 1.0) == ta_execution.CloseState.Reconciling
+}

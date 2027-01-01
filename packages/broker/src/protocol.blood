@@ -9,5 +9,48 @@ pub struct FakeBroker {
     pub latency_ms: u64
 }
 
+@derive(Eq, Show, Copy)
+pub enum IntentResult { Ack, Reject, Unknown }
+
+@derive(Eq, Show)
+pub struct OrderIntent {
+    pub id: str
+    pub idem_key: str
+    pub symbol: str
+    pub qty: f64
+}
+
+@derive(Eq, Show)
+pub struct BrokerState {
+    pub connected: bool
+    pub seen: Vec<str>
+}
+
+pub fn new_broker_state() -> BrokerState {
+    BrokerState { connected: true, seen: Vec.new<str>() }
+}
+
+pub fn send_intent(state: BrokerState, intent: OrderIntent) -> (IntentResult, BrokerState) {
+    let key = if intent.idem_key.is_empty() { intent.id.clone() } else { intent.idem_key.clone() }
+    let n = state.seen.len()
+    let i: u64 = 0
+    while i < n {
+        if state.seen[i] == key {
+            return (IntentResult.Ack, state.clone())
+        }
+        i = i + 1
+    }
+    if !state.connected {
+        return (IntentResult.Unknown, state.clone())
+    }
+    let next = BrokerState { connected: state.connected, seen: state.seen.clone() }
+    next.seen.push(key)
+    (IntentResult.Ack, next)
+}
+
+pub fn retry_allowed(result: IntentResult) -> bool {
+    false
+}
+
 pub fn new_fake() -> FakeBroker { FakeBroker { connected: true, latency_ms: 0 } }
 pub fn is_connected(b: FakeBroker) -> bool { b.connected }

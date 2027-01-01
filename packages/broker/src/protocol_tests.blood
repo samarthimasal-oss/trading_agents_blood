@@ -1,0 +1,18 @@
+namespace ta_broker
+
+test "duplicate intent is idempotent" {
+    let s = ta_broker.new_broker_state()
+    let intent = ta_broker.OrderIntent { id: "1", idem_key: "k1", symbol: "XAUUSD", qty: 1.0 }
+    let r1 = ta_broker.send_intent(s, intent)
+    assert r1.0 == ta_broker.IntentResult.Ack
+    let r2 = ta_broker.send_intent(r1.1, intent)
+    assert r2.0 == ta_broker.IntentResult.Ack
+    assert ta_broker.retry_allowed(r2.0) == false
+}
+
+test "disconnected returns unknown" {
+    let s = ta_broker.BrokerState { connected: false, seen: Vec.new<str>() }
+    let intent = ta_broker.OrderIntent { id: "2", idem_key: "k2", symbol: "XAUUSD", qty: 1.0 }
+    let r = ta_broker.send_intent(s, intent)
+    assert r.0 == ta_broker.IntentResult.Unknown
+}
