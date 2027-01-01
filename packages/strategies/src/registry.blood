@@ -1,0 +1,27 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum PromotionState { Draft, Candidate, Promoted, Rejected }
+
+@derive(Eq, Show)
+pub struct PromotionRecord {
+    pub id: u64
+    pub strategy: str
+    pub state: PromotionState
+    pub hash: str
+}
+
+pub fn record(id: u64, strategy: str, state: PromotionState, hash: str) -> PromotionRecord {
+    PromotionRecord { id: id, strategy: strategy.clone(), state: state, hash: hash.clone() }
+}
+
+pub fn advance(move p: PromotionRecord) -> PromotionRecord {
+    let PromotionRecord { id, strategy, state, hash } = p
+    let next = match state {
+        PromotionState.Draft => PromotionState.Candidate
+        PromotionState.Candidate => PromotionState.Promoted
+        PromotionState.Promoted => PromotionState.Promoted
+        PromotionState.Rejected => PromotionState.Rejected
+    }
+    PromotionRecord { id: id, strategy: strategy, state: next, hash: hash }
+}
