@@ -1,0 +1,5 @@
+namespace ta_strategies
+
+test "strategies package version" {
+    assert ta_strategies.version() == "0.1.0"
+}

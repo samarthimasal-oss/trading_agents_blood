@@ -1,0 +1,10 @@
+Package {
+    name: "ta_strategies"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "ta_domain", source: .Path { path: "../domain" } }
+        Dep { name: "ta_market", source: .Path { path: "../market" } }
+    ]
+}
