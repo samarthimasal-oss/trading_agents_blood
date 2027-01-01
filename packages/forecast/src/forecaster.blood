@@ -1,0 +1,27 @@
+namespace ta_forecast
+
+@derive(Eq, Show, Copy)
+pub enum ForecastDirection { Up, Down, Flat }
+
+@derive(Eq, Show, Copy)
+pub struct ForecastResult {
+    pub direction: ForecastDirection
+    pub move_pct: f64
+    pub agreement: f64
+    pub out_of_distribution: bool
+}
+
+pub fn forecast_baseline(closes: Vec<f64>, horizon: u64) -> ForecastResult {
+    if closes.len() < 2 { return ForecastResult { direction: ForecastDirection.Flat, move_pct: 0.0, agreement: 0.0, out_of_distribution: true } }
+    let n = closes.len()
+    let first = closes[0]
+    let last = closes[n - 1]
+    if last <= 0.0 || first <= 0.0 {
+        return ForecastResult { direction: ForecastDirection.Flat, move_pct: 0.0, agreement: 0.0, out_of_distribution: true }
+    }
+    let delta_pct = (last - first) / first * 100.0
+    let dir = if delta_pct > 0.0 { ForecastDirection.Up } else if delta_pct < 0.0 { ForecastDirection.Down } else { ForecastDirection.Flat }
+    let h = horizon.to_f64()
+    let expected = delta_pct / h.max(1.0)
+    ForecastResult { direction: dir, move_pct: expected, agreement: 1.0, out_of_distribution: false }
+}
