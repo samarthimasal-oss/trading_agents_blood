@@ -1,0 +1,7 @@
+namespace ta_risk
+
+test "risk sizing approves normal trade" {
+    let r = ta_risk.size_position(1.0, 100000.0, 2000.0, 100.0)
+    assert r.notional > 0.0
+    assert r.decision == ta_risk.RiskDecision.Approved
+}

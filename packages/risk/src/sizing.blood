@@ -1,0 +1,31 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub enum RiskDecision { Approved, Rejected, Reduced }
+
+@derive(Eq, Show, Copy)
+pub struct RiskResult {
+    pub decision: RiskDecision
+    pub notional: f64
+}
+
+pub fn size_position(risk_percent: f64, equity: f64, price: f64, stop_distance: f64) -> RiskResult {
+    if equity <= 0.0 || price <= 0.0 || stop_distance <= 0.0 {
+        return RiskResult { decision: RiskDecision.Rejected, notional: 0.0 }
+    }
+    let risk_amount = equity * (risk_percent / 100.0)
+    let units = risk_amount / stop_distance
+    let notional = units * price
+    let capped = notional.min(equity * 20.0)
+    if notional <= capped {
+        RiskResult { decision: RiskDecision.Approved, notional: capped }
+    } else {
+        RiskResult { decision: RiskDecision.Reduced, notional: capped }
+    }
+}
+
+pub fn funded_gate(size_notional: f64, max_notional: f64, funded_size: f64) -> RiskDecision {
+    if funded_size <= 0.0 { return RiskDecision.Rejected }
+    if size_notional > max_notional { return RiskDecision.Rejected }
+    RiskDecision.Approved
+}
