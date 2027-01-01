@@ -1,0 +1,23 @@
+namespace ta_market
+
+@derive(Eq, Show, Copy)
+pub struct FeatureRow {
+    pub ts_utc: u64
+    pub ret1: f64
+    pub range: f64
+}
+
+pub fn compute_features(series: BarSeries) -> Vec<FeatureRow> {
+    let out = Vec.new<FeatureRow>()
+    let n = series.bars.len()
+    let i: u64 = 1
+    while i < n {
+        let b = series.bars[i]
+        let prev = series.bars[i - 1]
+        let ret1 = if prev.close != 0.0 { (b.close - prev.close) / prev.close } else { 0.0 }
+        let range = b.high - b.low
+        out.push(FeatureRow { ts_utc: b.ts_utc, ret1: ret1, range: range })
+        i = i + 1
+    }
+    out
+}

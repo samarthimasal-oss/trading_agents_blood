@@ -1,0 +1,7 @@
+namespace ta_market
+
+pub struct FakeMarketData {
+    pub count: u64
+}
+
+pub fn fake_bars_count(m: FakeMarketData) -> u64 { m.count }

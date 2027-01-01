@@ -1,0 +1,47 @@
+namespace ta_market
+
+@derive(Eq, Show, Copy)
+pub enum SwingKind { High, Low }
+
+@derive(Eq, Show, Copy)
+pub struct Swing {
+    pub ts_utc: u64
+    pub price: f64
+    pub kind: SwingKind
+}
+
+pub fn swing_points(series: BarSeries, n: u64) -> Vec<Swing> {
+    let out = Vec.new<Swing>()
+    let len = series.bars.len()
+    if len < (2 * n + 1) { return out }
+    let i = n
+    while i + n < len {
+        let idx = i
+        let price = series.bars[idx].high
+        let is_high = true
+        let j = 1
+        while j <= n {
+            if series.bars[idx - j].high >= price || series.bars[idx + j].high >= price {
+                is_high = false
+            }
+            j = j + 1
+        }
+        if is_high {
+            out.push(Swing { ts_utc: series.bars[idx].ts_utc, price: price, kind: .High })
+        }
+        let low_price = series.bars[idx].low
+        let is_low = true
+        let j2 = 1
+        while j2 <= n {
+            if series.bars[idx - j2].low <= low_price || series.bars[idx + j2].low <= low_price {
+                is_low = false
+            }
+            j2 = j2 + 1
+        }
+        if is_low {
+            out.push(Swing { ts_utc: series.bars[idx].ts_utc, price: low_price, kind: .Low })
+        }
+        i = i + 1
+    }
+    out
+}
