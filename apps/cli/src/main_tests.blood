@@ -1,0 +1,39 @@
+namespace tradingagents_cli
+
+test "parse version and help" {
+    assert tradingagents_cli.parse_cli(["version"])? == .Version
+    assert tradingagents_cli.parse_cli(["help"])? == .Help
+    assert tradingagents_cli.parse_cli([])? == .Help
+}
+
+test "parse config state audit migrate commands" {
+    let cfg = tradingagents_cli.parse_cli(["config", "check", "config.example.json"])?
+    assert cfg == .ConfigCheck { path: "config.example.json" }
+    let init = tradingagents_cli.parse_cli(["state", "init", "--root", "tmp"])?
+    assert init == .StateInit { root: "tmp" }
+    let audit = tradingagents_cli.parse_cli(["audit-secrets", "--root", "."])?
+    assert audit == .AuditSecrets { root: "." }
+    let mig = tradingagents_cli.parse_cli(["migrate", "--from", "a", "--to", "b", "--dry-run"])?
+    assert mig == .MigrateDryRun { from: "a", to: "b" }
+}
+
+test "unknown or incomplete commands are usage errors" {
+    try {
+        let _ = tradingagents_cli.parse_cli(["nope"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Unknown }
+    }
+    try {
+        let _ = tradingagents_cli.parse_cli(["config", "check"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+    try {
+        let _ = tradingagents_cli.parse_cli(["migrate", "--from", "a", "--to", "b"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+}

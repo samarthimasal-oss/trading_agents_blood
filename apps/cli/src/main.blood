@@ -1,0 +1,321 @@
+namespace tradingagents_cli
+
+@derive(Eq, Show)
+pub enum CliCommand {
+    Version
+    Help
+    ConfigCheck { path: str }
+    StateInit { root: str }
+    StateCheck { root: str }
+    AuditSecrets { root: str }
+    MigrateDryRun { from: str, to: str }
+}
+
+@derive(Eq, Show)
+pub enum CliError {
+    Unknown { command: str }
+    MissingArgument { flag: str }
+    Usage { detail: str }
+}
+
+pub fn usage() -> str {
+    std.text.join([
+        "usage: tradingagents <command> [options]"
+        ""
+        "commands:"
+        "  version"
+        "  help"
+        "  config check <path>"
+        "  state init --root <dir>"
+        "  state check --root <dir>"
+        "  audit-secrets [--root <dir>]"
+        "  migrate --from <legacy> --to <blood> --dry-run"
+    ], "\n")
+}
+
+priv fn parse_config_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() < 2 {
+        fail CliError.Usage { detail: "usage: config check <path>" }
+    }
+    if args[1] != "check" {
+        fail CliError.Usage { detail: "usage: config check <path>" }
+    }
+    if args.len() < 3 {
+        fail CliError.Usage { detail: "config check requires <path>" }
+    }
+    if args.len() > 3 {
+        fail CliError.Usage { detail: "config check takes exactly one path" }
+    }
+    .ConfigCheck { path: args[2].clone() }
+}
+
+priv fn parse_state_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() < 2 {
+        fail CliError.Usage { detail: "usage: state init|check --root <dir>" }
+    }
+    let action = args[1].clone()
+    if action != "init" && action != "check" {
+        fail CliError.Usage { detail: "usage: state init|check --root <dir>" }
+    }
+    if args.len() < 3 {
+        fail CliError.Usage { detail: "state ${action} requires --root <dir>" }
+    }
+    if args[2] != "--root" {
+        fail CliError.Usage { detail: "usage: state init|check --root <dir>" }
+    }
+    if args.len() < 4 {
+        fail CliError.MissingArgument { flag: "--root" }
+    }
+    if args.len() > 4 {
+        fail CliError.Usage { detail: "usage: state init|check --root <dir>" }
+    }
+    let root = args[3].clone()
+    if action == "init" {
+        .StateInit { root: root }
+    } else {
+        .StateCheck { root: root }
+    }
+}
+
+priv fn parse_audit_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() == 1 {
+        return .AuditSecrets { root: "." }
+    }
+    if args[1] != "--root" {
+        fail CliError.Usage { detail: "usage: audit-secrets [--root <dir>]" }
+    }
+    if args.len() < 3 {
+        fail CliError.MissingArgument { flag: "--root" }
+    }
+    if args.len() > 3 {
+        fail CliError.Usage { detail: "usage: audit-secrets [--root <dir>]" }
+    }
+    .AuditSecrets { root: args[2].clone() }
+}
+
+priv fn parse_migrate_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() < 2 {
+        fail CliError.Usage { detail: "usage: migrate --from <legacy> --to <blood> --dry-run" }
+    }
+    if args[1] != "--from" {
+        fail CliError.Usage { detail: "usage: migrate --from <legacy> --to <blood> --dry-run" }
+    }
+    if args.len() < 3 {
+        fail CliError.MissingArgument { flag: "--from" }
+    }
+    if args.len() < 4 {
+        fail CliError.Usage { detail: "usage: migrate --from <legacy> --to <blood> --dry-run" }
+    }
+    if args[3] != "--to" {
+        fail CliError.Usage { detail: "usage: migrate --from <legacy> --to <blood> --dry-run" }
+    }
+    if args.len() < 5 {
+        fail CliError.MissingArgument { flag: "--to" }
+    }
+    if args.len() < 6 {
+        fail CliError.Usage { detail: "migrate requires --dry-run" }
+    }
+    if args[5] != "--dry-run" {
+        fail CliError.Usage { detail: "migrate requires --dry-run" }
+    }
+    if args.len() > 6 {
+        fail CliError.Usage { detail: "usage: migrate --from <legacy> --to <blood> --dry-run" }
+    }
+    .MigrateDryRun { from: args[2].clone(), to: args[4].clone() }
+}
+
+pub fn parse_cli(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() == 0 {
+        return .Help
+    }
+    let command = args[0].clone()
+    if command == "help" || command == "--help" {
+        if args.len() != 1 {
+            fail CliError.Usage { detail: "help takes no arguments" }
+        }
+        return .Help
+    }
+    if command == "version" {
+        if args.len() != 1 {
+            fail CliError.Usage { detail: "version takes no arguments" }
+        }
+        return .Version
+    }
+    if command == "config" {
+        return parse_config_command(args)?
+    }
+    if command == "state" {
+        return parse_state_command(args)?
+    }
+    if command == "audit-secrets" {
+        return parse_audit_command(args)?
+    }
+    if command == "migrate" {
+        return parse_migrate_command(args)?
+    }
+    fail CliError.Unknown { command: command }
+}
+
+priv fn cli_error_line(e: CliError) -> str {
+    match e {
+        .Unknown { command } => "unknown command: ${command}"
+        .MissingArgument { flag } => "missing argument: ${flag}"
+        .Usage { detail } => "${detail}"
+    }
+}
+
+priv fn print_error(message: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: ${message}")
+}
+
+priv fn emit(line: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out("${line}\n")?
+        0
+    } catch {
+        e => {
+            std.sys.Stdio.eprintln("error: cannot write output: ${std.text.show(e)}")
+            1
+        }
+    }
+}
+
+priv fn run_config_check(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => {
+            print_error("config: failed to read file")
+            return 1
+        }
+        std.Malformed { .. } => {
+            print_error("config: file is not valid UTF-8")
+            return 1
+        }
+    }
+    match try { ta_domain.parse_config(text)? } {
+        .Ok(_) => emit("ok: config")
+        .Err(errors) => {
+            for message in errors.messages {
+                std.sys.Stdio.eprintln("error: ${message}")
+            }
+            1
+        }
+    }
+}
+
+priv fn run_state_init(root: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    let state_dir = std.path.join(root, "state")
+    match try { std.sys.Fs.make_dir_all(state_dir)? } {
+        .Ok(_) => ()
+        .Err(_) => {
+            print_error("state init: cannot create state directory")
+            return 1
+        }
+    }
+    let journal_path = ta_state.journal_path(root)
+    let control_path = ta_state.control_path(root)
+    let journal = match try { ta_state.open_journal(journal_path)? } {
+        .Ok(store) => store
+        .Err(e) => {
+            print_error("state init: journal open failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    defer ta_state.close_journal(move journal)
+    let control = match try { ta_state.open_control(control_path)? } {
+        .Ok(store) => store
+        .Err(e) => {
+            print_error("state init: control open failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    defer ta_state.close_control(move control)
+    emit("initialized: ${journal_path} ${control_path}")
+}
+
+priv fn run_state_check(root: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    let journal = match try { ta_state.open_journal(ta_state.journal_path(root))? } {
+        .Ok(store) => store
+        .Err(e) => {
+            print_error("state check: journal open failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    defer ta_state.close_journal(move journal)
+    let control = match try { ta_state.open_control(ta_state.control_path(root))? } {
+        .Ok(store) => store
+        .Err(e) => {
+            print_error("state check: control open failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    defer ta_state.close_control(move control)
+    let journal_version = match try { ta_state.journal_schema_version(mut journal)? } {
+        .Ok(version) => version
+        .Err(e) => {
+            print_error("state check: journal schema query failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    let control_version = match try { ta_state.control_schema_version(mut control)? } {
+        .Ok(version) => version
+        .Err(e) => {
+            print_error("state check: control schema query failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    emit("ok: journal schema=${journal_version} control schema=${control_version}")
+}
+
+priv fn run_audit_secrets(root: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let report = match try { ta_ops.audit_repo(root)? } {
+        .Ok(report) => report
+        .Err(e) => {
+            print_error("audit-secrets failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    let has_hits = report.history_hits.len() > 0 || report.tracked_sensitive.len() > 0 || report.log_hits.len() > 0
+    let write_code = emit(ta_ops.render_report(report))
+    if write_code != 0 {
+        return write_code
+    }
+    if has_hits {
+        return 1
+    }
+    0
+}
+
+priv fn run_migrate_dry_run(from: str, to: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let plan = match try { ta_state.plan_migration(from, to)? } {
+        .Ok(plan) => plan
+        .Err(e) => {
+            print_error("migrate failed: ${std.text.show(e)}")
+            return 1
+        }
+    }
+    emit(ta_state.render_plan(plan))
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let command = match try { parse_cli(args)? } {
+            .Ok(command) => command
+            .Err(e) => {
+                std.sys.Stdio.eprintln("error: ${cli_error_line(e)}")
+                return 2
+            }
+        }
+        match command {
+            .Version => emit("tradingagents blood 0.1.0")
+            .Help => emit(usage())
+            .ConfigCheck { path } => run_config_check(path)
+            .StateInit { root } => run_state_init(root)
+            .StateCheck { root } => run_state_check(root)
+            .AuditSecrets { root } => run_audit_secrets(root)
+            .MigrateDryRun { from, to } => run_migrate_dry_run(from, to)
+        }
+    }
+}
