@@ -7,15 +7,12 @@ abruptly.
 ## Current state
 
 - As of: 2027-01-01
-- Slice 1 complete; Slice 2 core complete (voters, consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian modules added; All 10 slice packages scaffolded; market/strategies/risk/broker/execution/forecast/ops/api/ui implementation in progress; remaining: ops scheduler, api routes, UI pages, CLI wiring, integration
-- In progress: Slice 1 core implemented (BarSeries, indicators F4, clock, quarantine, loaders, features, structure, gateway); remaining tests/docs
+- Slice 1 complete; Slice 2 core complete (voters, weighted consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian/F1-F4/AI veto complete; Slice 4 broker/execution idempotency/reconcile complete; Slice 5 validation/CI/multiple-testing/walk-forward complete; integration test added; API auth/redaction, forecast baseline, ops watchdog, UI scaffold complete
+- In progress: ops scheduler, API routes, UI pages, CLI wiring, full parity matrix completion
 - Branch: `main`
-- Last completed slice commit: `90fc77a0df16c01157bfb329b9fe625fdcb549a7`
+- Last completed slice commit: `e7ec659` (research integration)
 - Working tree: clean at the last completed task
-- Verification: `blood pkg lock`, `blood check`, `blood lint`, `blood test`
-  (43 passed, 0 failed, 0 refused), `blood build tradingagents_cli.main -o
-  tradingagents.exe`, CLI smoke, and `audit-secrets` all green. Legacy frozen
-  paths/config/state are unchanged; `trial1` remains sealed.
+- Verification: `blood pkg lock`, `blood check`, `blood lint` (0 findings), `blood test` (87 passed, 0 failed, 0 refused), `blood build tradingagents_cli.main -o tradingagents.exe`. Legacy frozen paths/config/state are unchanged; `trial1` remains sealed.
 - Active checkout: `C:\Users\Samarth\OneDrive\Documents\Default Project\trading_agents_blood`.
   A second clone may exist at `C:\Users\Samarth\Documents\trading_agents_blood`;
   sync with `git fetch origin` and fast-forward before working in either clone.
@@ -24,20 +21,15 @@ abruptly.
 
 Start Slice 1: Market data and indicators.
 
-1. Read `docs/design.md` (sections 5.1, 5.2, 7, and 8) and the Blood 0.0.28 API
-   notes at the end of `docs/plans/slice-0-foundation.md`.
-2. Inspect the legacy `market/` implementation and its tests read-only. Never
-   modify frozen legacy paths, `config.json`, or `state/`, and never inspect
-   `trial1` data.
-3. Write the Slice 1 implementation plan to
-   `docs/plans/slice-1-market-data-indicators.md`. It must cover closed-bar
-   `BarSeries`, server-to-UTC clock, indicators/features, structure detectors,
-   quote quarantine, CSV/JSON loaders, the market gateway seam, forming-bar
-   leak tests, and the F4 RSI fix test.
-4. Execute the plan task by task, running the Blood gate before each commit and
-   push.
-
-No Slice 1 code or plan exists yet. Do not rebuild Slice 0.
+1. Read `docs/plans/agent-math-spec.md` (frozen definitions/gates) and
+   `.kilo/plans/research-power-plan.md` (research findings).
+2. Continue Slice 6 API routes, Slice 7 UI pages, Slice 8 ops scheduler/CLI
+   wiring; keep `blood check`/`blood lint`/`blood test`/`blood build` green
+   before each commit.
+3. Complete the parity matrix rows for the remaining legacy test files and add
+   provenance/licensing notes for adopted open-source ideas.
+4. Never modify frozen legacy paths, `config.json`, `state/`, or inspect
+   `trial1` data; funded size stays `0.00`; live trading stays disabled.
 
 ## Resume protocol
 

@@ -1,5 +1,6 @@
 namespace ta_market
 
+@derive(Eq, Show, Copy)
 pub struct FakeMarketData {
     pub count: u64
 }
