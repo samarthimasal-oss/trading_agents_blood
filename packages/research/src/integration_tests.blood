@@ -1,0 +1,69 @@
+namespace ta_research
+
+fn bars_from(closes: Vec<f64>) -> ta_market.BarSeries {
+    let s = ta_market.new_series(ta_domain.Timeframe.M15)
+    let n = closes.len()
+    let i: u64 = 0
+    while i < n {
+        let c = closes[i]
+        let b = ta_market.Bar {
+            ts_utc: i * 900,
+            open: c,
+            high: c + 0.5,
+            low: c - 0.5,
+            close: c,
+            volume: 1.0
+        }
+        s.bars.push(b)
+        i = i + 1
+    }
+    s
+}
+
+test "integration features consensus sizing replay validation" {
+    let s = bars_from([1.0, 2.0, 3.0, 4.0, 5.0])
+    let feats = ta_market.compute_features(s)
+    assert feats.len() == 4
+
+    let votes: Vec<ta_strategies.Vote> = [
+        ta_strategies.Vote.Buy,
+        ta_strategies.Vote.Buy,
+        ta_strategies.Vote.Hold
+    ]
+    let c = ta_strategies.tally(votes)
+    assert c.decision == ta_strategies.Vote.Buy
+
+    let r = ta_risk.size_position(1.0, 100000.0, 2000.0, 100.0)
+    assert r.notional > 0.0
+
+    let closes: Vec<f64> = [10.0, 10.0, 20.0]
+    let entries: Vec<u64> = [0]
+    let exits: Vec<u64> = [2]
+    let cfg = ta_strategies.ReplayConfig { commission: 0.0, slippage: 0.0 }
+    let replay = ta_strategies.replay_long(closes, entries, exits, cfg)
+    assert replay.pnl == 10.0
+
+    let val = ta_research.validate_trades(
+        [10.0, 10.0, 10.0],
+        ta_research.ValidationConfig {
+            min_trades: 3,
+            min_expectancy: 0.0,
+            min_profit_factor: 1.0,
+            max_drawdown: 100.0,
+            trials: 1
+        }
+    )
+    assert val.status == ta_research.ValidationStatus.Pass
+}
+
+test "arbiter requires agreement" {
+    let a = ta_strategies.arbitrate(ta_strategies.Vote.Buy, ta_strategies.Vote.Buy)
+    assert a.decision == ta_strategies.Vote.Buy
+    let d = ta_strategies.arbitrate(ta_strategies.Vote.Buy, ta_strategies.Vote.Sell)
+    assert d.decision == ta_strategies.Vote.Hold
+}
+
+test "risk sizing rejects zero stop" {
+    let r = ta_risk.size_position(1.0, 100000.0, 2000.0, 0.0)
+    assert r.decision == ta_risk.RiskDecision.Rejected
+}

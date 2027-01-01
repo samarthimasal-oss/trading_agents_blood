@@ -7,5 +7,6 @@ Package {
         Dep { name: "ta_domain", source: .Path { path: "../domain" } }
         Dep { name: "ta_market", source: .Path { path: "../market" } }
         Dep { name: "ta_strategies", source: .Path { path: "../strategies" } }
+        Dep { name: "ta_risk", source: .Path { path: "../risk" } }
     ]
 }
