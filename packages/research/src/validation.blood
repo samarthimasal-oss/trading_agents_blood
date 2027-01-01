@@ -1,0 +1,177 @@
+namespace ta_research
+
+@derive(Eq, Show, Copy)
+pub enum ValidationStatus { Pass, Fail }
+
+@derive(Eq, Show, Copy)
+pub struct ValidationConfig {
+    pub min_trades: u64
+    pub min_expectancy: f64
+    pub min_profit_factor: f64
+    pub max_drawdown: f64
+    pub trials: u64
+}
+
+@derive(Eq, Show)
+pub struct ValidationResult {
+    pub status: ValidationStatus
+    pub reason: str
+    pub mean: f64
+    pub lower: f64
+    pub upper: f64
+    pub t_stat: f64
+    pub z_critical: f64
+    pub profit_factor: f64
+}
+
+pub fn mean(values: Vec<f64>) -> f64 {
+    let n = values.len()
+    if n == 0 { return 0.0 }
+    let s: f64 = 0.0
+    let i: u64 = 0
+    while i < n {
+        s = s + values[i]
+        i = i + 1
+    }
+    s / n.to_f64()
+}
+
+pub fn sample_stddev(values: Vec<f64>) -> f64 {
+    let n = values.len()
+    if n < 2 { return 0.0 }
+    let m = mean(values)
+    let s: f64 = 0.0
+    let i: u64 = 0
+    while i < n {
+        let d = values[i] - m
+        s = s + d * d
+        i = i + 1
+    }
+    let denom = (n - 1).to_f64()
+    (s / denom).sqrt()
+}
+
+pub fn z_critical(trials: u64) -> f64 {
+    if trials <= 1 { return 1.96 }
+    if trials <= 10 { return 2.807 }
+    if trials <= 20 { return 3.29 }
+    if trials <= 50 { return 3.89 }
+    4.42
+}
+
+pub fn profit_factor(trades: Vec<f64>) -> f64 {
+    let n = trades.len()
+    let gain: f64 = 0.0
+    let loss: f64 = 0.0
+    let i: u64 = 0
+    while i < n {
+        if trades[i] > 0.0 { gain = gain + trades[i] } else { loss = loss - trades[i] }
+        i = i + 1
+    }
+    if loss <= 0.0 { return 1_000_000_000.0 }
+    gain / loss
+}
+
+pub fn max_drawdown(trades: Vec<f64>) -> f64 {
+    let n = trades.len()
+    let equity: f64 = 0.0
+    let peak: f64 = 0.0
+    let dd: f64 = 0.0
+    let i: u64 = 0
+    while i < n {
+        equity = equity + trades[i]
+        if equity > peak { peak = equity }
+        let d = peak - equity
+        if d > dd { dd = d }
+        i = i + 1
+    }
+    dd
+}
+
+pub fn validate_trades(trades: Vec<f64>, cfg: ValidationConfig) -> ValidationResult {
+    let n = trades.len()
+    if n < cfg.min_trades {
+        return ValidationResult {
+            status: ValidationStatus.Fail,
+            reason: "insufficient trades",
+            mean: 0.0,
+            lower: 0.0,
+            upper: 0.0,
+            t_stat: 0.0,
+            z_critical: z_critical(cfg.trials),
+            profit_factor: 0.0
+        }
+    }
+    if n < 2 {
+        return ValidationResult {
+            status: ValidationStatus.Fail,
+            reason: "insufficient trades for variance",
+            mean: mean(trades),
+            lower: 0.0,
+            upper: 0.0,
+            t_stat: 0.0,
+            z_critical: z_critical(cfg.trials),
+            profit_factor: profit_factor(trades)
+        }
+    }
+    let mu = mean(trades)
+    let sd = sample_stddev(trades)
+    let z = z_critical(cfg.trials)
+    if sd <= 0.0 {
+        let ok = mu > cfg.min_expectancy
+        return ValidationResult {
+            status: if ok { ValidationStatus.Pass } else { ValidationStatus.Fail },
+            reason: if ok { "ok" } else { "constant non-positive expectancy" },
+            mean: mu,
+            lower: mu,
+            upper: mu,
+            t_stat: 0.0,
+            z_critical: z,
+            profit_factor: profit_factor(trades)
+        }
+    }
+    let se = sd / n.to_f64().sqrt()
+    let lower = mu - z * se
+    let upper = mu + z * se
+    let t = mu / se
+    let pf = profit_factor(trades)
+    let dd = max_drawdown(trades)
+    let ok = true
+    let reason = "ok"
+    if mu < cfg.min_expectancy { ok = false; reason = "expectancy below minimum" }
+    if pf < cfg.min_profit_factor { ok = false; reason = "profit factor below minimum" }
+    if dd > cfg.max_drawdown { ok = false; reason = "drawdown above limit" }
+    if t <= z { ok = false; reason = "multiple-testing adjusted significance not met" }
+    if lower <= 0.0 && cfg.min_expectancy >= 0.0 { ok = false; reason = "confidence interval includes zero" }
+    ValidationResult {
+        status: if ok { ValidationStatus.Pass } else { ValidationStatus.Fail },
+        reason: reason,
+        mean: mu,
+        lower: lower,
+        upper: upper,
+        t_stat: t,
+        z_critical: z,
+        profit_factor: pf
+    }
+}
+
+pub fn walk_forward(trades: Vec<f64>, folds: u64) -> bool {
+    if folds < 2 { return false }
+    let n = trades.len()
+    if n < folds { return false }
+    let base = n / folds
+    let i: u64 = 0
+    while i < folds {
+        let start = i * base
+        let end = if i == folds - 1 { n } else { (i + 1) * base }
+        let fold = Vec.new<f64>()
+        let j: u64 = start
+        while j < end {
+            fold.push(trades[j])
+            j = j + 1
+        }
+        if mean(fold) <= 0.0 { return false }
+        i = i + 1
+    }
+    true
+}

@@ -1,0 +1,50 @@
+namespace ta_research
+
+fn cfg(min_trades: u64, min_exp: f64, min_pf: f64, max_dd: f64, trials: u64) -> ValidationConfig {
+    ValidationConfig {
+        min_trades: min_trades,
+        min_expectancy: min_exp,
+        min_profit_factor: min_pf,
+        max_drawdown: max_dd,
+        trials: trials
+    }
+}
+
+test "constant wins pass" {
+    let trades: Vec<f64> = [1.0, 1.0, 1.0, 1.0, 1.0]
+    let r = ta_research.validate_trades(trades, cfg(5, 0.0, 1.0, 100.0, 1))
+    assert r.status == ta_research.ValidationStatus.Pass
+}
+
+test "mixed profitable trades pass" {
+    let trades: Vec<f64> = [1.0, 2.0, 1.0, 2.0, 1.0, 2.0, 1.0, 2.0]
+    let r = ta_research.validate_trades(trades, cfg(8, 0.0, 1.0, 100.0, 1))
+    assert r.status == ta_research.ValidationStatus.Pass
+    assert r.mean > 0.0
+    assert r.lower > 0.0
+}
+
+test "losing trades fail" {
+    let trades: Vec<f64> = [-1.0, -2.0, -1.0, -2.0]
+    let r = ta_research.validate_trades(trades, cfg(4, 0.0, 1.0, 100.0, 1))
+    assert r.status == ta_research.ValidationStatus.Fail
+}
+
+test "insufficient trades fail" {
+    let trades: Vec<f64> = [1.0, 2.0]
+    let r = ta_research.validate_trades(trades, cfg(5, 0.0, 1.0, 100.0, 1))
+    assert r.status == ta_research.ValidationStatus.Fail
+}
+
+test "multiple testing raises critical value" {
+    assert ta_research.z_critical(1) == 1.96
+    assert ta_research.z_critical(10) == 2.807
+    assert ta_research.z_critical(20) == 3.29
+}
+
+test "walk forward requires every fold positive" {
+    let good: Vec<f64> = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    assert ta_research.walk_forward(good, 3)
+    let mixed: Vec<f64> = [1.0, 1.0, 1.0, -1.0, -1.0, -1.0]
+    assert !ta_research.walk_forward(mixed, 3)
+}
