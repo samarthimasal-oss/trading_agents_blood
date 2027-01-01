@@ -7,5 +7,6 @@ Package {
         Dep { name: "ta_domain", source: .Path { path: "../../packages/domain" } }
         Dep { name: "ta_state", source: .Path { path: "../../packages/state" }, caps: [.Clock, .Fs, .Random, .Stdio] }
         Dep { name: "ta_ops", source: .Path { path: "../../packages/ops" }, caps: [.Env, .Fs, .Process] }
+        Dep { name: "ta_quant", source: .Path { path: "../../packages/quant" } }
     ]
 }

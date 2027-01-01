@@ -37,3 +37,19 @@ test "unknown or incomplete commands are usage errors" {
         e => { assert e is CliError.Usage }
     }
 }
+
+test "parse quant kelly and report" {
+    let k = tradingagents_cli.parse_cli(["quant", "kelly", "--win-rate", "0.55", "--payoff", "1.0"])?
+    assert k == .QuantKelly { win_rate: 0.55, payoff: 1.0 }
+    let r = tradingagents_cli.parse_cli(["quant", "report", "--path", "returns.csv"])?
+    assert r == .QuantReport { path: "returns.csv" }
+}
+
+test "quant incomplete command is usage error" {
+    try {
+        let _ = tradingagents_cli.parse_cli(["quant", "kelly"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+}

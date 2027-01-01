@@ -9,6 +9,8 @@ pub enum CliCommand {
     StateCheck { root: str }
     AuditSecrets { root: str }
     MigrateDryRun { from: str, to: str }
+    QuantKelly { win_rate: f64, payoff: f64 }
+    QuantReport { path: str }
 }
 
 @derive(Eq, Show)
@@ -30,6 +32,8 @@ pub fn usage() -> str {
         "  state check --root <dir>"
         "  audit-secrets [--root <dir>]"
         "  migrate --from <legacy> --to <blood> --dry-run"
+        "  quant kelly --win-rate <p> --payoff <b>"
+        "  quant report --path <returns.csv>"
     ], "\n")
 }
 
@@ -124,6 +128,34 @@ priv fn parse_migrate_command(args: Vec<str>) -> CliCommand fails { CliError } {
     .MigrateDryRun { from: args[2].clone(), to: args[4].clone() }
 }
 
+priv fn req_f64(s: str) -> f64 fails { CliError } {
+    try {
+        std.num.parse_f64(s)?
+    } catch {
+        std.Malformed { .. } => fail CliError.Usage { detail: "invalid number: ${s}" }
+    }
+}
+
+priv fn parse_quant_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    if args.len() < 2 {
+        fail CliError.Usage { detail: "usage: quant kelly|report ..." }
+    }
+    let sub = args[1].clone()
+    if sub == "kelly" {
+        if args.len() != 6 || args[2] != "--win-rate" || args[4] != "--payoff" {
+            fail CliError.Usage { detail: "usage: quant kelly --win-rate <p> --payoff <b>" }
+        }
+        .QuantKelly { win_rate: req_f64(args[3])?, payoff: req_f64(args[5])? }
+    } else if sub == "report" {
+        if args.len() != 4 || args[2] != "--path" {
+            fail CliError.Usage { detail: "usage: quant report --path <returns.csv>" }
+        }
+        .QuantReport { path: args[3].clone() }
+    } else {
+        fail CliError.Unknown { command: sub }
+    }
+}
+
 pub fn parse_cli(args: Vec<str>) -> CliCommand fails { CliError } {
     if args.len() == 0 {
         return .Help
@@ -152,6 +184,9 @@ pub fn parse_cli(args: Vec<str>) -> CliCommand fails { CliError } {
     }
     if command == "migrate" {
         return parse_migrate_command(args)?
+    }
+    if command == "quant" {
+        return parse_quant_command(args)?
     }
     fail CliError.Unknown { command: command }
 }
@@ -298,6 +333,56 @@ priv fn run_migrate_dry_run(from: str, to: str) -> u8 needs { std.sys.Fs, std.sy
     emit(ta_state.render_plan(plan))
 }
 
+priv fn run_quant_kelly(win_rate: f64, payoff: f64) -> u8 needs { std.sys.Stdio } {
+    let f = ta_quant.kelly_fraction(win_rate, payoff)
+    emit("kelly: ${f}")
+}
+
+priv fn run_quant_report(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => {
+            print_error("quant report: cannot read file")
+            return 1
+        }
+        std.Malformed { .. } => {
+            print_error("quant report: file is not valid UTF-8")
+            return 1
+        }
+    }
+    let lines = std.text.lines(text)
+    let rets = Vec.new<f64>()
+    let first = true
+    let i: u64 = 0
+    let n = lines.len()
+    while i < n {
+        if first {
+            first = false
+        } else {
+            let parts = lines[i].split(",")
+            if parts.len() > 0 {
+                let v = std.num.parse_f64(parts[0].trim()) ?? 0.0
+                rets.push(v)
+            }
+        }
+        i = i + 1
+    }
+    if rets.len() < 2 {
+        print_error("quant report: need at least two returns")
+        return 1
+    }
+    let sh = ta_quant.sharpe(rets, 252)
+    let dd = ta_quant.max_drawdown(rets)
+    let pf = ta_quant.profit_factor(rets)
+    let exp = ta_quant.expectancy(rets)
+    emit("sharpe: ${sh}")
+    emit("drawdown: ${dd}")
+    emit("profit_factor: ${pf}")
+    emit("expectancy: ${exp}")
+    0
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
@@ -316,6 +401,8 @@ pub fn main() -> u8 {
             .StateCheck { root } => run_state_check(root)
             .AuditSecrets { root } => run_audit_secrets(root)
             .MigrateDryRun { from, to } => run_migrate_dry_run(from, to)
+            .QuantKelly { win_rate, payoff } => run_quant_kelly(win_rate, payoff)
+            .QuantReport { path } => run_quant_report(path)
         }
     }
 }
