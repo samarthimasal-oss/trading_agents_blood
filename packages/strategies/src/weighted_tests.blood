@@ -1,0 +1,27 @@
+namespace ta_strategies
+
+test "weighted consensus buys with larger buy weight" {
+    let votes: Vec<WeightedVote> = [
+        WeightedVote { vote: ta_strategies.Vote.Buy, weight: 2.0 },
+        WeightedVote { vote: ta_strategies.Vote.Sell, weight: 1.0 }
+    ]
+    let c = ta_strategies.tally_weighted(votes)
+    assert c.decision == ta_strategies.Vote.Buy
+    assert c.buy == 1
+}
+
+test "weighted tie holds" {
+    let votes: Vec<WeightedVote> = [
+        WeightedVote { vote: ta_strategies.Vote.Buy, weight: 1.0 },
+        WeightedVote { vote: ta_strategies.Vote.Sell, weight: 1.0 }
+    ]
+    assert ta_strategies.decide_weighted(votes) == ta_strategies.Vote.Hold
+}
+
+test "weighted sell dominates" {
+    let votes: Vec<WeightedVote> = [
+        WeightedVote { vote: ta_strategies.Vote.Buy, weight: 1.0 },
+        WeightedVote { vote: ta_strategies.Vote.Sell, weight: 3.0 }
+    ]
+    assert ta_strategies.decide_weighted(votes) == ta_strategies.Vote.Sell
+}
