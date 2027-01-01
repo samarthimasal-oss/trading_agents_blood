@@ -1,0 +1,17 @@
+namespace ta_api
+
+@derive(Eq, Show, Copy)
+pub enum AuthStatus { Ok, Missing, Wrong }
+
+pub fn check_token(expected: str, provided: str) -> AuthStatus {
+    if provided.is_empty() { return AuthStatus.Missing }
+    if provided == expected { return AuthStatus.Ok }
+    AuthStatus.Wrong
+}
+
+pub fn redact_token(token: str) -> str {
+    if token.len() <= 4 { return "***" }
+    let shown = token[0..4]
+    let tail = token[(token.len() - 4)..token.len()]
+    return "${shown}...${tail}"
+}
