@@ -1,0 +1,10 @@
+namespace ta_ops
+
+@derive(Eq, Show, Copy)
+pub enum WatchdogState { Running, Stale, Dead }
+
+pub fn watchdog_state(age_secs: u64, max_age_secs: u64) -> WatchdogState {
+    if age_secs == 0 { return WatchdogState.Dead }
+    if age_secs > max_age_secs { return WatchdogState.Stale }
+    WatchdogState.Running
+}
