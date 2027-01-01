@@ -1,0 +1,61 @@
+namespace ta_state
+
+@derive(Eq, Show)
+pub enum JsonStateError {
+    Missing { path: str }
+    Unreadable { path: str, detail: str }
+    Malformed { path: str, detail: str }
+    WrongShape { path: str, expected: str }
+}
+
+pub fn is_single_json_object(text: str) -> bool fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let cursor = std.json.Cursor.new(bytes)
+    let first = match cursor.next_doc()? {
+        .Some(doc) => doc
+        .None => return false
+    }
+    if first.kind()? != .Object {
+        return false
+    }
+    first.skip_value()?
+    cursor.at_end()
+}
+
+pub fn read_object_text(path: str) -> str needs { std.sys.Fs } fails { JsonStateError } {
+    let exists = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => fail JsonStateError.Unreadable { path: path.clone(), detail: "stat failed" }
+    }
+    if !exists {
+        fail JsonStateError.Missing { path: path.clone() }
+    }
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail JsonStateError.Unreadable { path: path.clone(), detail: "read failed" }
+        std.Malformed { .. } => fail JsonStateError.Unreadable { path: path.clone(), detail: "invalid utf-8" }
+    }
+    let valid = try {
+        is_single_json_object(text)?
+    } catch {
+        e => fail JsonStateError.Malformed { path: path.clone(), detail: e.format() }
+    }
+    if !valid {
+        fail JsonStateError.WrongShape { path: path.clone(), expected: "single JSON object" }
+    }
+    text
+}
+
+pub fn write_text_atomic(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    match std.path.parent_view(path) {
+        .Some(parent) => {
+            if parent.len() > 0 {
+                std.sys.Fs.make_dir_all(parent)?
+            }
+        }
+        .None => ()
+    }
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(text))?
+}

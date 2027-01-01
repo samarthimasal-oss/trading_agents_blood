@@ -1,0 +1,73 @@
+namespace ta_state
+
+test "missing JSON state is explicit" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-json-missing")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let path = tmp.join("missing.json")?
+        try {
+            let _ = ta_state.read_object_text(path)?
+            assert false
+        } catch {
+            e => { assert e is JsonStateError.Missing }
+        }
+    }
+}
+
+test "malformed JSON state is explicit" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-json-bad")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let p = tmp.join("bad.json")?
+        std.sys.write_text(p, "{broken")?
+        try {
+            let _ = ta_state.read_object_text(p)?
+            assert false
+        } catch {
+            e => { assert e is JsonStateError.Malformed }
+        }
+    }
+}
+
+test "non-object JSON state is wrong shape" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-json-shape")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let p = tmp.join("array.json")?
+        std.sys.write_text(p, "[]")?
+        try {
+            let _ = ta_state.read_object_text(p)?
+            assert false
+        } catch {
+            e => { assert e is JsonStateError.WrongShape }
+        }
+        let trailing = tmp.join("trailing.json")?
+        std.sys.write_text(trailing, "{} {}")?
+        let r = try { ta_state.read_object_text(trailing)? }
+        assert r.is_err()
+    }
+}
+
+test "atomic write creates parent and reads back" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-json-write")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let p = tmp.join("nested/state.json")?
+        ta_state.write_text_atomic(p, "{\"ok\":true}")?
+        assert ta_state.read_object_text(p)? == "{\"ok\":true}"
+    }
+}
+
+test "write through unusable parent fails without partial state" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-json-fail")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let blocked = tmp.join("blocked")?
+        std.sys.write_text(blocked, "file")?
+        let child = tmp.join("blocked/child.json")?
+        let r = try { ta_state.write_text_atomic(child, "{}")? }
+        assert r.is_err()
+        assert !std.sys.Fs.exists(child)?
+        assert std.sys.Fs.read_text(blocked)? == "file"
+    }
+}
