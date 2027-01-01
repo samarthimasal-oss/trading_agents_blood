@@ -1,0 +1,35 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum Strategy { Trend, MeanReversion, Breakout }
+
+@derive(Eq, Show)
+pub struct Voter {
+    pub name: str
+    pub vote: ta_strategies.Vote
+}
+
+pub fn trend_voter(closes: Vec<f64>, ema_fast: f64, ema_slow: f64) -> Vote {
+    if closes.len() < 2 { return ta_strategies.Vote.Hold }
+    if ema_fast > ema_slow { return ta_strategies.Vote.Buy }
+    if ema_fast < ema_slow { return ta_strategies.Vote.Sell }
+    ta_strategies.Vote.Hold
+}
+
+pub fn mean_reversion_voter(closes: Vec<f64>, period: u64) -> Vote {
+    if closes.len() < period { return ta_strategies.Vote.Hold }
+    let sum: f64 = 0.0
+    for i in (closes.len() - period)..closes.len() { sum += closes[i] }
+    let sma = sum / period.to_f64()
+    let last = closes[closes.len() - 1]
+    if last < sma * 0.999 { return ta_strategies.Vote.Buy }
+    if last > sma * 1.001 { return ta_strategies.Vote.Sell }
+    ta_strategies.Vote.Hold
+}
+
+pub fn breakout_voter(closes: Vec<f64>, period: u64, breakout: f64) -> Vote {
+    if closes.len() < period { return ta_strategies.Vote.Hold }
+    let last = closes[closes.len() - 1]
+    if last > breakout { return ta_strategies.Vote.Buy }
+    ta_strategies.Vote.Hold
+}
