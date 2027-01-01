@@ -1,0 +1,61 @@
+namespace ta_market
+
+pub fn prefix_until(series: BarSeries, ts: u64) -> BarSeries {
+    let out = ta_market.new_series(series.timeframe)
+    let n = series.bars.len()
+    let i: u64 = 0
+    while i < n {
+        let b = series.bars[i]
+        if b.ts_utc <= ts { out.bars.push(b) }
+        i = i + 1
+    }
+    out
+}
+
+pub fn aligned(series: BarSeries) -> bool {
+    let secs = ta_domain.timeframe_seconds(series.timeframe)
+    let n = series.bars.len()
+    let i: u64 = 0
+    while i < n {
+        let b = series.bars[i]
+        if b.ts_utc % secs != 0 { return false }
+        if i > 0 && b.ts_utc <= series.bars[i - 1].ts_utc { return false }
+        i = i + 1
+    }
+    true
+}
+
+pub fn gaps(series: BarSeries) -> Vec<u64> {
+    let out = Vec.new<u64>()
+    let secs = ta_domain.timeframe_seconds(series.timeframe)
+    let n = series.bars.len()
+    let i: u64 = 1
+    while i < n {
+        let a = series.bars[i - 1].ts_utc
+        let b = series.bars[i].ts_utc
+        let expected = a + secs
+        while expected < b {
+            out.push(expected)
+            expected = expected + secs
+        }
+        i = i + 1
+    }
+    out
+}
+
+pub fn past_features_stable(series: BarSeries, ts: u64) -> bool {
+    let prefix = ta_market.prefix_until(series, ts)
+    let p = ta_market.compute_features(prefix)
+    let f = ta_market.compute_features(series)
+    if p.len() > f.len() { return false }
+    let i: u64 = 0
+    while i < p.len() {
+        let a = p[i]
+        let b = f[i]
+        if a.ts_utc != b.ts_utc { return false }
+        if a.ret1 != b.ret1 { return false }
+        if a.range != b.range { return false }
+        i = i + 1
+    }
+    true
+}

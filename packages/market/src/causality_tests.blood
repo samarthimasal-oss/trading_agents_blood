@@ -1,0 +1,45 @@
+namespace ta_market
+
+fn bar(ts: u64, close: f64) -> Bar {
+    Bar { ts_utc: ts, open: close, high: close + 0.5, low: close - 0.5, close: close, volume: 1.0 }
+}
+
+fn series_of(bars: Vec<Bar>) -> BarSeries {
+    let s = ta_market.new_series(ta_domain.Timeframe.M15)
+    for b in bars { s.bars.push(b) }
+    s
+}
+
+test "aligned and gap-free series" {
+    let bars: Vec<Bar> = [bar(0, 1.0), bar(900, 2.0), bar(1800, 3.0)]
+    let s = series_of(bars)
+    assert ta_market.aligned(s)
+    assert ta_market.gaps(s).len() == 0
+}
+
+test "future bars do not change past features" {
+    let bars: Vec<Bar> = [bar(0, 1.0), bar(900, 2.0), bar(1800, 3.0), bar(2700, 4.0)]
+    let s = series_of(bars)
+    assert ta_market.past_features_stable(s, 1800)
+}
+
+test "gaps are explicit" {
+    let bars: Vec<Bar> = [bar(0, 1.0), bar(1800, 3.0)]
+    let s = series_of(bars)
+    let g = ta_market.gaps(s)
+    assert g.len() == 1
+    assert g[0] == 900
+}
+
+test "prefix length is bounded by ts" {
+    let bars: Vec<Bar> = [bar(0, 1.0), bar(900, 2.0), bar(1800, 3.0), bar(2700, 4.0)]
+    let s = series_of(bars)
+    let p = ta_market.prefix_until(s, 1800)
+    assert ta_market.series_len(p) == 3
+}
+
+test "misaligned bar rejected" {
+    let s = ta_market.new_series(ta_domain.Timeframe.M15)
+    let r = try { ta_market.push_closed(mut s, bar(450, 1.0), 9000)? }
+    assert r.is_err()
+}
