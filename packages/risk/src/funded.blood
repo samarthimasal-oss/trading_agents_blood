@@ -11,7 +11,8 @@ pub struct FundedRecord {
 }
 
 pub fn preflight(f: FundedRecord, funded_size_required: f64) -> FundedStatus {
+    if f.funded_size <= 0.0 { return FundedStatus.NotFunded }
     if f.funded_size < funded_size_required { return FundedStatus.NotFunded }
-    if !f.trial_passed && f.funded_size > 0.0 { return FundedStatus.Blocked }
+    if !f.trial_passed { return FundedStatus.Blocked }
     FundedStatus.Eligible
 }

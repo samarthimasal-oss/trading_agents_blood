@@ -1,0 +1,27 @@
+namespace ta_risk
+
+test "F1 resize when final stop is materially closer" {
+    let n = ta_risk.resize_if_stop_moved(2000.0, 1990.0, 1950.0, 100.0)
+    assert n == 50.0
+}
+
+test "F2 freezing level raises minimum distance" {
+    let f = FreezeDistance { min_distance: 20.0, freezing_level: 5.0 }
+    assert ta_risk.effective_min_distance(f, 2000.0, 1985.0) == 25.0
+}
+
+test "F3 close requires confirmed gone position" {
+    assert !ta_risk.close_prepare_ok(false)
+    assert ta_risk.close_prepare_ok(true)
+}
+
+test "funded gate rejects zero funded size" {
+    assert ta_risk.funded_gate(100.0, 1000.0, 0.0) == RiskDecision.Rejected
+}
+
+test "funded preflight rejects zero or ungated size" {
+    let zero = FundedRecord { profile: "standard", funded_size: 0.0, trial_passed: true }
+    assert ta_risk.preflight(zero, 0.0) == FundedStatus.NotFunded
+    let ungated = FundedRecord { profile: "funded", funded_size: 100.0, trial_passed: false }
+    assert ta_risk.preflight(ungated, 100.0) == FundedStatus.Blocked
+}
