@@ -1,0 +1,29 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub enum GuardianState { Armed, Locked, Halt }
+
+@derive(Eq, Show)
+pub struct GuardianRecord {
+    pub lockout: bool
+    pub halt: bool
+    pub reason: str
+}
+
+pub fn new_guardian() -> GuardianRecord {
+    GuardianRecord { lockout: false, halt: false, reason: "" }
+}
+
+pub fn lockout(r: GuardianRecord, reason: str) -> GuardianRecord {
+    GuardianRecord { lockout: true, halt: r.halt, reason: reason.clone() }
+}
+
+pub fn halt(r: GuardianRecord, reason: str) -> GuardianRecord {
+    GuardianRecord { lockout: r.lockout, halt: true, reason: reason.clone() }
+}
+
+pub fn state(r: GuardianRecord) -> GuardianState {
+    if r.halt { return GuardianState.Halt }
+    if r.lockout { return GuardianState.Locked }
+    GuardianState.Armed
+}
