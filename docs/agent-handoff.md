@@ -7,7 +7,7 @@ abruptly.
 ## Current state
 
 - As of: 2027-01-01
-- Slice 1 complete; Slice 2 core complete (voters, consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian modules added; Slice 3 risk complete-ish; Slice 4 broker protocol/fake broker added; execution/forecast/ops/api/ui remain
+- Slice 1 complete; Slice 2 core complete (voters, consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian modules added; Slice 3 risk complete-ish; Slice 4 broker/execution added; forecast baseline stub added; ops/api/ui remain
 - In progress: Slice 1 core implemented (BarSeries, indicators F4, clock, quarantine, loaders, features, structure, gateway); remaining tests/docs
 - Branch: `main`
 - Last completed slice commit: `90fc77a0df16c01157bfb329b9fe625fdcb549a7`
