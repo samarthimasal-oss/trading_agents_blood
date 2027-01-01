@@ -7,8 +7,8 @@ abruptly.
 ## Current state
 
 - As of: 2027-01-01
-- Slice: 0 (Bootstrap and foundation) complete
-- In progress: none
+- Slice: 1 (Market data and indicators) in progress
+- In progress: Task 0 bootstrap package complete; next Task 1 BarSeries
 - Branch: `main`
 - Last completed slice commit: `90fc77a0df16c01157bfb329b9fe625fdcb549a7`
 - Working tree: clean at the last completed task
