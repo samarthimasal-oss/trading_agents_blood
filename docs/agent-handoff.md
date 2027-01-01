@@ -7,29 +7,35 @@ abruptly.
 ## Current state
 
 - As of: 2027-01-01
-- Slice 1 complete; Slice 2 core complete (voters, weighted consensus, engines, arbiter, replay, registry, policies, pipeline); Slice 3 sizing/governor/funded/guardian/F1-F4/AI veto complete; Slice 4 broker/execution idempotency/reconcile complete; Slice 5 validation/CI/multiple-testing/walk-forward complete; integration test added; API auth/redaction, forecast baseline, ops watchdog, UI scaffold complete
-- In progress: ops scheduler, API routes, UI pages, full parity matrix completion; quant plugin/CLI/skill scaffolding complete
+- Slices 1-5 complete (market/causality, strategies/weighted consensus/arbiter/replay,
+  risk/sizing/governor/funded/guardian/F1-F4/AI veto, broker/execution idempotency
+  and reconcile, research validation/CI/multiple-testing/walk-forward). Integration
+  test present. Quant package + CLI `quant kelly`/`quant report` + Claude/Kilo
+  plugin scaffolding complete. API auth/redaction, forecast baseline, ops watchdog,
+  and UI scaffold present as stubs (only version/auth logic so far)
+- In progress: Slice 6 API routes, Slice 7 UI pages, Slice 8 ops scheduler/CLI
+  wiring; parity matrix rows for remaining legacy test files; provenance/licensing
+  notes for adopted ideas
 - Branch: `main`
-- Last completed slice commit: `e7ec659` (research integration)
+- Last completed commit: `df77379` (quant plugin/CLI)
 - Working tree: clean at the last completed task
-- Verification: `blood pkg lock`, `blood check`, `blood lint` (0 findings), `blood test` (87 passed, 0 failed, 0 refused), `blood build tradingagents_cli.main -o tradingagents.exe`. Legacy frozen paths/config/state are unchanged; `trial1` remains sealed.
-- Active checkout: `C:\Users\Samarth\OneDrive\Documents\Default Project\trading_agents_blood`.
-  A second clone may exist at `C:\Users\Samarth\Documents\trading_agents_blood`;
-  sync with `git fetch origin` and fast-forward before working in either clone.
+- Verification: `blood pkg lock` (2 deps), `blood check` ok, `blood lint` (0
+  findings), `blood test` (95 passed, 0 failed, 0 refused, 0 cached-at-runtime),
+  `blood build tradingagents_cli.main -o tradingagents.exe` ok. Legacy frozen
+  paths/config/state unchanged; `trial1` remains sealed.
+- Active checkout: `C:\Users\Samarth\Documents\trading_agents_blood`
+  (synced to `df77379`). A second clone at
+  `C:\Users\Samarth\OneDrive\Documents\Default Project\trading_agents_blood`
+  was fast-forwarded to the same commit; sync either clone before working.
 
 ## Next action
 
-Start Slice 1: Market data and indicators.
+Continue Slice 6: HTTP/WebSocket API routes (auth, mutation guards, job queue),
+then Slice 7 UI pages, then Slice 8 ops scheduler/CLI wiring. Keep
+`blood check`/`blood lint`/`blood test`/`blood build` green before each commit.
 
 1. Read `docs/plans/agent-math-spec.md` (frozen definitions/gates) and
-   `.kilo/plans/research-power-plan.md` (research findings).
-2. Continue Slice 6 API routes, Slice 7 UI pages, Slice 8 ops scheduler/CLI
-   wiring; keep `blood check`/`blood lint`/`blood test`/`blood build` green
-   before each commit.
-3. Complete the parity matrix rows for the remaining legacy test files and add
-   provenance/licensing notes for adopted open-source ideas.
-4. Never modify frozen legacy paths, `config.json`, `state/`, or inspect
-   `trial1` data; funded size stays `0.00`; live trading stays disabled.
+   `docs/plans/research-power-plan.md` (research findings).
 
 ## Resume protocol
 
