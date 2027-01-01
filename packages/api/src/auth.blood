@@ -15,3 +15,26 @@ pub fn redact_token(token: str) -> str {
     let tail = token[(token.len() - 4)..token.len()]
     return "${shown}...${tail}"
 }
+
+/// Constant-time bearer check. Returns true when the `Authorization: Bearer <token>`
+/// header matches `expected` without an early exit on content or length.
+pub fn bearer_ok(expected: str, header: str) -> bool {
+    let prefix = "Bearer "
+    if !header.starts_with(prefix) { return false }
+    let token = header[prefix.len()..header.len()]
+    let a = std.bytes.of_str(token)
+    let b = std.bytes.of_str(expected)
+    std.crypto.ct_eq(a, b)
+}
+
+/// Bearer token extracted from an `Authorization` header, or empty when absent/malformed.
+pub fn bearer_from(header: str) -> str {
+    let prefix = "Bearer "
+    if !header.starts_with(prefix) { return "" }
+    header[prefix.len()..header.len()]
+}
+
+/// Mutation guard: require `X-Dashboard-Request: 1` and a non-empty `Idempotency-Key`.
+pub fn mutation_headers_ok(dashboard_request: str, idempotency_key: str) -> bool {
+    dashboard_request == "1" && !idempotency_key.is_empty()
+}

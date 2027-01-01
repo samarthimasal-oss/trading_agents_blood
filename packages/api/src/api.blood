@@ -1,0 +1,306 @@
+namespace ta_api
+
+@derive(std.Json, Eq, Show)
+pub struct Health {
+    pub status: str,
+    pub version: str,
+    pub loopback_only: bool,
+    pub time_ns: u64,
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ErrorBody {
+    pub error: str,
+    pub detail: str,
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SystemInfo {
+    pub version: str,
+    pub loopback_only: bool,
+    pub auth_required: bool,
+    pub live: bool,
+    pub funded_size: f64,
+    pub trial_passed: bool,
+    pub time_ns: u64,
+}
+
+@derive(std.Json, Eq, Show)
+pub struct TrialStatus {
+    pub sealed: bool,
+    pub cutoff_utc: str,
+    pub metadata_only: bool,
+    pub time_ns: u64,
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Receipt {
+    pub accepted: bool,
+    pub action: str,
+    pub live: bool,
+    pub funded_size: f64,
+    pub trial_passed: bool,
+    pub time_ns: u64,
+}
+
+@derive(Eq, Show)
+pub struct IdemEntry {
+    pub key: str,
+    pub status: u16,
+    pub body: str,
+}
+
+@derive(Eq, Show)
+pub struct ApiState {
+    pub token: str,
+    pub live: bool,
+    pub funded_size: f64,
+    pub trial_passed: bool,
+    pub emergency_active: bool,
+    pub guardian_locked: bool,
+    pub idem: Vec<IdemEntry>,
+    pub hits: u64,
+}
+
+priv fn api_state_new(move token: str) -> std.sync.Shared<std.sync.Mutex<ApiState>> {
+    std.sync.Shared.new_mutex<ApiState>(ApiState {
+        token,
+        live: false,
+        funded_size: 0.0,
+        trial_passed: false,
+        emergency_active: false,
+        guardian_locked: false,
+        idem: Vec.new<IdemEntry>(),
+        hits: 0u64,
+    })
+}
+
+priv fn json_text(status: u16, move body: str) -> http.Response {
+    http.Response.text(status, body).with_header("Content-Type", "application/json")
+}
+
+priv fn json_error(status: u16, move error: str, move detail: str) -> http.Response {
+    json_text(status, std.json.encode(ErrorBody { error, detail }))
+}
+
+priv fn idem_get(
+    store: std.sync.Shared<std.sync.Mutex<ApiState>>,
+    key: str,
+) -> Option<(u16, str)> {
+    std.sync.Shared.with_mutex<ApiState, Option<(u16, str)>>(store, |mut st: ApiState| -> Option<(u16, str)> {
+        for entry in st.idem.view_of() {
+            if entry.key == key {
+                return .Some((entry.status, entry.body.clone()))
+            }
+        }
+        .None
+    })
+}
+
+priv fn idem_put(
+    store: std.sync.Shared<std.sync.Mutex<ApiState>>,
+    move key: str,
+    status: u16,
+    move body: str,
+) {
+    std.sync.Shared.with_mutex<ApiState, ()>(store, |mut st: ApiState| -> () {
+        st.idem.push(IdemEntry { key, status, body })
+    })
+}
+
+pub layer TradingApi(move token: str): http.App needs { std.sys.Clock } {
+    let store: std.sync.Shared<std.sync.Mutex<ApiState>> = api_state_new(move token)
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/api/health", 0u32)?
+        b.add(http.Method.Get, "/api/v1/system/info", 1u32)?
+        b.add(http.Method.Get, "/api/v1/trial/status", 2u32)?
+        b.add(http.Method.Get, "/api/v1/account", 3u32)?
+        b.add(http.Method.Get, "/api/v1/overview", 4u32)?
+        b.add(http.Method.Get, "/api/v1/positions", 5u32)?
+        b.add(http.Method.Get, "/api/v1/orders", 6u32)?
+        b.add(http.Method.Get, "/api/v1/decisions", 7u32)?
+        b.add(http.Method.Get, "/api/v1/events", 8u32)?
+        b.add(http.Method.Get, "/api/v1/equity", 9u32)?
+        b.add(http.Method.Get, "/api/v1/fills", 10u32)?
+        b.add(http.Method.Get, "/api/v1/risk", 11u32)?
+        b.add(http.Method.Get, "/api/v1/governor", 12u32)?
+        b.add(http.Method.Get, "/api/v1/settings", 13u32)?
+        b.add(http.Method.Get, "/api/v1/strategies", 14u32)?
+        b.add(http.Method.Get, "/api/v1/signal", 15u32)?
+        b.add(http.Method.Get, "/api/v1/backtests", 16u32)?
+        b.add(http.Method.Get, "/api/v1/market/quote/{symbol}", 17u32)?
+        b.add(http.Method.Get, "/api/v1/market/candles/{symbol}", 18u32)?
+        b.add(http.Method.Get, "/api/v1/market/overview", 19u32)?
+        b.add(http.Method.Get, "/api/v1/committee", 20u32)?
+        b.add(http.Method.Get, "/api/v1/funnel", 21u32)?
+        b.add(http.Method.Get, "/api/v1/learning/summary", 22u32)?
+        b.add(http.Method.Get, "/api/v1/learning/trades", 23u32)?
+        b.add(http.Method.Get, "/api/v1/learning/forecast-scorecard", 24u32)?
+        b.add(http.Method.Get, "/api/v1/edge/status", 25u32)?
+        b.add(http.Method.Get, "/api/v1/math/diagnostics", 26u32)?
+        b.add(http.Method.Get, "/api/v1/ai/status", 27u32)?
+        b.add(http.Method.Get, "/api/v1/system/logs", 28u32)?
+        b.add(http.Method.Post, "/api/v1/runner/start", 29u32)?
+        b.add(http.Method.Post, "/api/v1/runner/stop", 30u32)?
+        b.add(http.Method.Post, "/api/v1/emergency-close", 31u32)?
+        b.add(http.Method.Post, "/api/v1/reset-guardian", 32u32)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return res
+        }
+        let rid: u32 = req.route_id()
+        let ts: u64 = std.sys.Clock.now()
+        if rid == 0u32 {
+            return json_text(200u16, std.json.encode(Health {
+                status: "ok",
+                version: "0.1.0",
+                loopback_only: true,
+                time_ns: ts,
+            }))
+        }
+        let auth_header: str = req.header("authorization") ?? ""
+        let expected: str = std.sync.Shared.with_mutex<ApiState, str>(store, |mut st: ApiState| -> str {
+            st.token.clone()
+        })
+        if !bearer_ok(expected, auth_header) {
+            return json_error(401u16, "unauthorized", "missing or invalid bearer token")
+        }
+        let method: http.Method = req.method()
+        let idem_key: str = req.header("idempotency-key") ?? ""
+        if method == http.Method.Post || method == http.Method.Put
+            || method == http.Method.Patch || method == http.Method.Delete
+        {
+            let dashboard: str = req.header("x-dashboard-request") ?? ""
+            if !mutation_headers_ok(dashboard, idem_key) {
+                return json_error(403u16, "forbidden", "mutations require X-Dashboard-Request: 1 and Idempotency-Key")
+            }
+            match idem_get(store, idem_key) {
+                .Some(cached) => return json_text(cached.0, cached.1).with_header("Idempotent-Replayed", "true"),
+                .None => (),
+            }
+        }
+        std.sync.Shared.with_mutex<ApiState, ()>(store, |mut st: ApiState| -> () {
+            st.hits += 1u64
+        })
+        match rid {
+            1u32 => {
+                let info: SystemInfo = std.sync.Shared.with_mutex<ApiState, SystemInfo>(store, |mut st: ApiState| -> SystemInfo {
+                    SystemInfo {
+                        version: "0.1.0",
+                        loopback_only: true,
+                        auth_required: true,
+                        live: st.live,
+                        funded_size: st.funded_size,
+                        trial_passed: st.trial_passed,
+                        time_ns: ts,
+                    }
+                })
+                json_text(200u16, std.json.encode(info))
+            },
+            2u32 => json_text(200u16, std.json.encode(TrialStatus {
+                sealed: true,
+                cutoff_utc: "2027-01-27T23:59:00Z",
+                metadata_only: true,
+                time_ns: ts,
+            })),
+            3u32 | 4u32 | 5u32 | 6u32 | 7u32 | 8u32 | 9u32 | 10u32
+            | 11u32 | 12u32 | 13u32 | 14u32 | 15u32 | 16u32 | 19u32
+            | 20u32 | 21u32 | 22u32 | 23u32 | 24u32 | 25u32 | 26u32
+            | 27u32 | 28u32 => json_error(503u16, "unavailable", "data source not wired"),
+            17u32 | 18u32 => json_error(503u16, "unavailable", "market data source not wired"),
+            29u32 => {
+                let outcome: (u16, str) = std.sync.Shared.with_mutex<ApiState, (u16, str)>(store, |mut st: ApiState| -> (u16, str) {
+                    if st.funded_size <= 0.0 {
+                        let body: str = std.json.encode(ErrorBody {
+                            error: "not_funded",
+                            detail: "funded size is 0.00; live start refused",
+                        })
+                        return (403u16, body)
+                    }
+                    if !st.trial_passed {
+                        let body: str = std.json.encode(ErrorBody {
+                            error: "blocked",
+                            detail: "trial not passed; live start refused",
+                        })
+                        return (403u16, body)
+                    }
+                    st.live = true
+                    let body: str = std.json.encode(Receipt {
+                        accepted: true,
+                        action: "runner_start",
+                        live: true,
+                        funded_size: st.funded_size,
+                        trial_passed: true,
+                        time_ns: ts,
+                    })
+                    (200u16, body)
+                })
+                let status: u16 = outcome.0
+                let body: str = outcome.1
+                idem_put(store, idem_key, status, body.clone())
+                json_text(status, body)
+            },
+            30u32 => {
+                let outcome: (u16, str) = std.sync.Shared.with_mutex<ApiState, (u16, str)>(store, |mut st: ApiState| -> (u16, str) {
+                    st.live = false
+                    let body: str = std.json.encode(Receipt {
+                        accepted: true,
+                        action: "runner_stop",
+                        live: false,
+                        funded_size: st.funded_size,
+                        trial_passed: st.trial_passed,
+                        time_ns: ts,
+                    })
+                    (200u16, body)
+                })
+                let status: u16 = outcome.0
+                let body: str = outcome.1
+                idem_put(store, idem_key, status, body.clone())
+                json_text(status, body)
+            },
+            31u32 => {
+                let outcome: (u16, str) = std.sync.Shared.with_mutex<ApiState, (u16, str)>(store, |mut st: ApiState| -> (u16, str) {
+                    st.emergency_active = true
+                    st.live = false
+                    let body: str = std.json.encode(Receipt {
+                        accepted: true,
+                        action: "emergency_close",
+                        live: false,
+                        funded_size: st.funded_size,
+                        trial_passed: st.trial_passed,
+                        time_ns: ts,
+                    })
+                    (200u16, body)
+                })
+                let status: u16 = outcome.0
+                let body: str = outcome.1
+                idem_put(store, idem_key, status, body.clone())
+                json_text(status, body)
+            },
+            32u32 => {
+                let outcome: (u16, str) = std.sync.Shared.with_mutex<ApiState, (u16, str)>(store, |mut st: ApiState| -> (u16, str) {
+                    st.guardian_locked = false
+                    let body: str = std.json.encode(Receipt {
+                        accepted: true,
+                        action: "reset_guardian",
+                        live: st.live,
+                        funded_size: st.funded_size,
+                        trial_passed: st.trial_passed,
+                        time_ns: ts,
+                    })
+                    (200u16, body)
+                })
+                let status: u16 = outcome.0
+                let body: str = outcome.1
+                idem_put(store, idem_key, status, body.clone())
+                json_text(status, body)
+            },
+            _ => json_error(404u16, "not_found", "unknown route"),
+        }
+    }
+}
+
+
