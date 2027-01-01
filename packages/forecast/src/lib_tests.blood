@@ -1,0 +1,5 @@
+namespace ta_forecast
+
+test "forecast package version" {
+    assert ta_forecast.version() == "0.1.0"
+}
