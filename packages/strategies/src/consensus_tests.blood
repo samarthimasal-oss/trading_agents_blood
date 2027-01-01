@@ -1,0 +1,7 @@
+namespace ta_strategies
+
+test "consensus majority decides" {
+    let c = ta_strategies.tally([ta_strategies.Vote.Buy, ta_strategies.Vote.Buy, ta_strategies.Vote.Hold])
+    assert c.decision == ta_strategies.Vote.Buy
+    assert c.buy == 2
+}

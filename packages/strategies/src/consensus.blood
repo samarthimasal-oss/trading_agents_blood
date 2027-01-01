@@ -1,0 +1,27 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum Vote { Buy, Sell, Hold }
+
+@derive(Eq, Show, Copy)
+pub struct Consensus {
+    pub buy: u64
+    pub sell: u64
+    pub hold: u64
+    pub decision: Vote
+}
+
+pub fn tally(votes: Vec<Vote>) -> Consensus {
+    let b: u64 = 0
+    let s: u64 = 0
+    let h: u64 = 0
+    for v in votes {
+        match v {
+            ta_strategies.Vote.Buy => { b = b + 1 }
+            ta_strategies.Vote.Sell => { s = s + 1 }
+            ta_strategies.Vote.Hold => { h = h + 1 }
+        }
+    }
+    let decision = if b > s && b > h { ta_strategies.Vote.Buy } else if s > b && s > h { ta_strategies.Vote.Sell } else { ta_strategies.Vote.Hold }
+    Consensus { buy: b, sell: s, hold: h, decision: decision }
+}
