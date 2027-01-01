@@ -6,13 +6,13 @@
 *.exp
 *.o
 *.obj
-state/
+/state/
 config.json
 *.log
 *.sqlite*
 *.pkl
 .env*
-backups/
+/backups/
 ea_token.txt
 token.txt
 dashboard_token.txt

@@ -1,0 +1,117 @@
+namespace ta_state
+
+const MIGRATIONS_SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied_at REAL NOT NULL
+);
+"""
+
+const JOURNAL_SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS decisions (
+  ts REAL, symbol TEXT, action TEXT, direction INTEGER, volume REAL,
+  sl REAL, tp REAL, strength REAL, confidence REAL,
+  llm_action TEXT, llm_comment TEXT, reason TEXT, executed INTEGER
+);
+CREATE TABLE IF NOT EXISTS events (
+  ts REAL, kind TEXT, symbol TEXT, detail TEXT, retcode INTEGER, price REAL, volume REAL
+);
+CREATE TABLE IF NOT EXISTS evaluations (
+  ts REAL, bar_time REAL, symbol TEXT, stage TEXT, outcome TEXT,
+  reason TEXT, direction INTEGER, confidence REAL, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS fills (
+  ts REAL, symbol TEXT, side TEXT, volume REAL,
+  requested_price REAL, filled_price REAL, spread_points REAL,
+  slippage_points REAL, latency_ms REAL, retcode INTEGER,
+  check_retcode INTEGER, order_id INTEGER, deal_id INTEGER,
+  position_id INTEGER, status TEXT, magic INTEGER, comment TEXT, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS equity_log (
+  ts REAL, equity REAL, balance REAL, margin REAL, floating REAL, login INTEGER
+);
+CREATE TABLE IF NOT EXISTS guardian_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  day TEXT,
+  day_start_equity REAL,
+  halted_day TEXT,
+  halt_reason TEXT,
+  halted_at REAL,
+  updated REAL,
+  login INTEGER
+);
+CREATE TABLE IF NOT EXISTS trades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER,
+  symbol TEXT NOT NULL,
+  side TEXT NOT NULL,
+  strategy TEXT DEFAULT '',
+  setup_id TEXT DEFAULT '',
+  entry_ts REAL NOT NULL,
+  entry_price REAL NOT NULL,
+  volume REAL NOT NULL,
+  sl REAL DEFAULT 0,
+  tp REAL DEFAULT 0,
+  planned_rr REAL DEFAULT 0,
+  regime TEXT DEFAULT '',
+  session TEXT DEFAULT '',
+  reasons TEXT DEFAULT '',
+  ai_confidence REAL,
+  ai_verdict TEXT DEFAULT '',
+  ai_reason TEXT DEFAULT '',
+  spread_at_entry REAL DEFAULT 0,
+  slippage_points REAL DEFAULT 0,
+  exit_ts REAL,
+  exit_price REAL,
+  exit_reason TEXT DEFAULT '',
+  gross_pnl REAL,
+  commission REAL,
+  swap REAL,
+  net_pnl REAL,
+  r_multiple REAL,
+  mfe_r REAL DEFAULT 0,
+  mae_r REAL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open',
+  detail TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_decisions_ts ON decisions(ts);
+CREATE INDEX IF NOT EXISTS idx_evaluations_ts ON evaluations(ts);
+CREATE INDEX IF NOT EXISTS idx_evaluations_stage ON evaluations(stage, ts);
+CREATE INDEX IF NOT EXISTS idx_fills_ts ON fills(ts);
+CREATE INDEX IF NOT EXISTS idx_trades_open ON trades(status, symbol);
+CREATE INDEX IF NOT EXISTS idx_trades_entry ON trades(entry_ts);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_evaluations_bar
+  ON evaluations(bar_time, symbol, stage);
+"""
+
+const CONTROL_SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts REAL NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  payload_hash TEXT NOT NULL DEFAULT '',
+  result TEXT NOT NULL DEFAULT 'ok',
+  detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS idempotency (
+  key TEXT PRIMARY KEY,
+  action TEXT NOT NULL,
+  result TEXT NOT NULL,
+  created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS backtest_jobs (
+  id TEXT PRIMARY KEY,
+  created REAL NOT NULL,
+  updated REAL NOT NULL,
+  status TEXT NOT NULL,
+  params TEXT NOT NULL DEFAULT '{}',
+  pid INTEGER,
+  result_path TEXT NOT NULL DEFAULT '',
+  log_path TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts);
+"""

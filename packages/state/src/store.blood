@@ -1,0 +1,255 @@
+namespace ta_state
+
+@derive(Eq, Show)
+pub enum StateError {
+    Open { path: str, detail: str }
+    Query { detail: str }
+    Migration { version: u64, detail: str }
+}
+
+pub linear struct JournalStore {
+    db: bsqlite.Database
+    path: str
+}
+
+pub linear struct ControlStore {
+    db: bsqlite.Database
+    path: str
+}
+
+pub fn journal_path(root: str) -> str {
+    std.path.join(std.path.join(root, "state"), "agents.sqlite")
+}
+
+pub fn control_path(root: str) -> str {
+    std.path.join(std.path.join(root, "state"), "dashboard.sqlite")
+}
+
+priv fn open_database(path: str) -> bsqlite.Database needs { std.sys.Fs } fails { StateError } {
+    let options = std.time.seconds(5)
+    match try { bsqlite.Database.open_rw(path)? } {
+        .Ok(db) => {
+            bsqlite.Database.set_busy_timeout(mut db, options)
+            db
+        }
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+}
+
+priv fn raw_exec(mut db: bsqlite.Database, sql: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec(sql)?
+}
+
+priv fn raw_max_version(mut db: bsqlite.Database) -> u64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rs = db.query("SELECT MAX(version) FROM schema_migrations")?
+    match rs.cell(0, 0) {
+        .Some(v) => match v.as_i64() {
+            .Some(n) => if n < 0 { 0 } else { n.to_u64() }
+            .None => 0
+        }
+        .None => 0
+    }
+}
+
+priv fn name_column(rs: bsqlite.RowSet, column: u64) -> Vec<str> {
+    let names: Vec<str> = []
+    let i: u64 = 0
+    while i < rs.len() {
+        match rs.cell(i, column) {
+            .Some(v) => match v.as_str() {
+                .Some(name) => names.push(name)
+                .None => ()
+            }
+            .None => ()
+        }
+        i += 1
+    }
+    names
+}
+
+priv fn raw_tables(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rs = db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")?
+    name_column(rs, 0)
+}
+
+priv fn raw_columns(mut db: bsqlite.Database, table: str) -> Vec<str> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let sql = "PRAGMA table_info(${table})"
+    let rs = db.query(sql)?
+    name_column(rs, 1)
+}
+
+priv fn raw_journal_mode(mut db: bsqlite.Database) -> str needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rs = db.query("PRAGMA journal_mode")?
+    match rs.cell(0, 0) {
+        .Some(v) => match v.as_str() {
+            .Some(mode) => mode
+            .None => fail bsqlite.Error.Corrupt
+        }
+        .None => fail bsqlite.Error.Corrupt
+    }
+}
+
+priv fn raw_record_migration(mut db: bsqlite.Database, version: u64, name: str) needs { std.sys.Clock, std.sys.Fs } fails { bsqlite.Error } {
+    let applied_at = std.sys.Clock.wall().ns.to_f64() / 1_000_000_000.0
+    let params = [
+        bsqlite.OwnedVal.Int(version.to_i64())
+        bsqlite.OwnedVal.text(name)
+        bsqlite.OwnedVal.Real(applied_at)
+    ]
+    let _ = db.exec_params("INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)", params)?
+}
+
+priv fn raw_ensure_login_column(mut db: bsqlite.Database, table: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let cols = raw_columns(mut db, table)?
+    if cols.contains("login") { return }
+    let sql = "ALTER TABLE ${table} ADD COLUMN login INTEGER"
+    let _ = db.exec(sql)?
+}
+
+priv fn prepare_journal(mut db: bsqlite.Database, path: str) needs { std.sys.Clock, std.sys.Fs } fails { StateError } {
+    match try { raw_exec(mut db, "PRAGMA journal_mode=WAL")? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    match try { let _ = db.query("SELECT count(*) FROM sqlite_master")? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    match try { raw_exec(mut db, MIGRATIONS_SCHEMA)? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    let version = match try { raw_max_version(mut db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    if version < 1 {
+        match try { raw_exec(mut db, JOURNAL_SCHEMA)? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 1, detail: bsqlite.error_text(e) }
+        }
+        match try { raw_record_migration(mut db, 1, "journal_schema")? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 1, detail: bsqlite.error_text(e) }
+        }
+    }
+    if version < 2 {
+        match try { raw_ensure_login_column(mut db, "equity_log")? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 2, detail: bsqlite.error_text(e) }
+        }
+        match try { raw_ensure_login_column(mut db, "guardian_state")? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 2, detail: bsqlite.error_text(e) }
+        }
+        match try { raw_record_migration(mut db, 2, "add_login_columns")? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 2, detail: bsqlite.error_text(e) }
+        }
+    }
+}
+
+priv fn prepare_control(mut db: bsqlite.Database, path: str) needs { std.sys.Clock, std.sys.Fs } fails { StateError } {
+    match try { raw_exec(mut db, "PRAGMA journal_mode=WAL")? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    match try { let _ = db.query("SELECT count(*) FROM sqlite_master")? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    match try { raw_exec(mut db, MIGRATIONS_SCHEMA)? } {
+        .Ok(_) => ()
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    let version = match try { raw_max_version(mut db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Open { path: path.clone(), detail: bsqlite.error_text(e) }
+    }
+    if version < 1 {
+        match try { raw_exec(mut db, CONTROL_SCHEMA)? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 1, detail: bsqlite.error_text(e) }
+        }
+        match try { raw_record_migration(mut db, 1, "control_schema")? } {
+            .Ok(_) => ()
+            .Err(e) => fail StateError.Migration { version: 1, detail: bsqlite.error_text(e) }
+        }
+    }
+}
+
+pub fn open_journal(path: str) -> JournalStore needs { std.sys.Clock, std.sys.Fs } fails { StateError } {
+    let db = open_database(path)?
+    match try { prepare_journal(mut db, path)? } {
+        .Ok(_) => ()
+        .Err(e) => {
+            bsqlite.Database.close(move db)
+            fail e
+        }
+    }
+    JournalStore { db: db, path: path.clone() }
+}
+
+pub fn close_journal(move store: JournalStore) needs { std.sys.Fs } {
+    let JournalStore { db, path: _ } = store
+    bsqlite.Database.close(move db)
+}
+
+pub fn open_control(path: str) -> ControlStore needs { std.sys.Clock, std.sys.Fs } fails { StateError } {
+    let db = open_database(path)?
+    match try { prepare_control(mut db, path)? } {
+        .Ok(_) => ()
+        .Err(e) => {
+            bsqlite.Database.close(move db)
+            fail e
+        }
+    }
+    ControlStore { db: db, path: path.clone() }
+}
+
+pub fn close_control(move store: ControlStore) needs { std.sys.Fs } {
+    let ControlStore { db, path: _ } = store
+    bsqlite.Database.close(move db)
+}
+
+pub fn journal_schema_version(mut store: JournalStore) -> u64 needs { std.sys.Fs } fails { StateError } {
+    match try { raw_max_version(mut store.db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}
+
+pub fn control_schema_version(mut store: ControlStore) -> u64 needs { std.sys.Fs } fails { StateError } {
+    match try { raw_max_version(mut store.db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}
+
+pub fn journal_tables(mut store: JournalStore) -> Vec<str> needs { std.sys.Fs } fails { StateError } {
+    match try { raw_tables(mut store.db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}
+
+pub fn control_tables(mut store: ControlStore) -> Vec<str> needs { std.sys.Fs } fails { StateError } {
+    match try { raw_tables(mut store.db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}
+
+pub fn journal_columns(mut store: JournalStore, table: str) -> Vec<str> needs { std.sys.Fs } fails { StateError } {
+    match try { raw_columns(mut store.db, table)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}
+
+pub fn journal_journal_mode(mut store: JournalStore) -> str needs { std.sys.Fs } fails { StateError } {
+    match try { raw_journal_mode(mut store.db)? } {
+        .Ok(v) => v
+        .Err(e) => fail StateError.Query { detail: bsqlite.error_text(e) }
+    }
+}

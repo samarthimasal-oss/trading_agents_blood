@@ -1,0 +1,76 @@
+namespace ta_state
+
+priv fn seed_legacy_journal(path: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("CREATE TABLE equity_log (ts REAL, equity REAL, balance REAL, margin REAL, floating REAL)")?
+    let _ = db.exec("CREATE TABLE guardian_state (id INTEGER PRIMARY KEY, day TEXT)")?
+}
+
+test "journal schema creates expected tables and version" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-journal")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let path = tmp.join("agents.sqlite")?
+        let store = ta_state.open_journal(path)?
+        defer ta_state.close_journal(move store)
+        assert ta_state.journal_schema_version(mut store)? == 2
+        let tables = ta_state.journal_tables(mut store)?
+        assert tables.contains("decisions")
+        assert tables.contains("trades")
+        assert tables.contains("schema_migrations")
+    }
+}
+
+test "control schema creates audit/idempotency/jobs" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-control")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let store = ta_state.open_control(tmp.join("dashboard.sqlite")?)?
+        defer ta_state.close_control(move store)
+        assert ta_state.control_schema_version(mut store)? == 1
+        let tables = ta_state.control_tables(mut store)?
+        assert tables.contains("audit")
+        assert tables.contains("idempotency")
+        assert tables.contains("backtest_jobs")
+    }
+}
+
+test "legacy database missing login columns migrates" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-legacy-db")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let path = tmp.join("agents.sqlite")?
+        ta_state.seed_legacy_journal(path)?
+        let store = ta_state.open_journal(path)?
+        defer ta_state.close_journal(move store)
+        assert ta_state.journal_columns(mut store, "equity_log")?.contains("login")
+        assert ta_state.journal_columns(mut store, "guardian_state")?.contains("login")
+    }
+}
+
+test "corrupt database fails closed" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-corrupt-db")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let path = tmp.join("agents.sqlite")?
+        std.sys.write_text(path, "not a sqlite database")?
+        match try { ta_state.open_journal(path)? } {
+            .Ok(store) => {
+                ta_state.close_journal(store)
+                assert false
+            }
+            .Err(e) => { assert e is StateError.Open }
+        }
+    }
+}
+
+test "journal enables WAL" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("ta-wal")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let store = ta_state.open_journal(tmp.join("agents.sqlite")?)?
+        defer ta_state.close_journal(move store)
+        assert ta_state.journal_journal_mode(mut store)? == "wal"
+    }
+}

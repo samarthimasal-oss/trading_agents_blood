@@ -1,0 +1,10 @@
+Package {
+    name: "ta_state"
+    version: "0.1.0"
+    caps: [.Clock, .Fs, .Random, .Stdio]
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "ta_domain", source: .Path { path: "../domain" } }
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }
+    ]
+}
