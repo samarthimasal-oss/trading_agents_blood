@@ -7,7 +7,7 @@ abruptly.
 ## Current state
 
 - As of: 2027-01-01
-- Slice: 1 (Market data and indicators) in progress
+- Slice: 1 (Market data and indicators) complete
 - In progress: Slice 1 core implemented (BarSeries, indicators F4, clock, quarantine, loaders, features, structure, gateway); remaining tests/docs
 - Branch: `main`
 - Last completed slice commit: `90fc77a0df16c01157bfb329b9fe625fdcb549a7`
