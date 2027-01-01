@@ -1,0 +1,51 @@
+namespace ta_market
+
+pub fn rsi(closes: Vec<f64>, period: u64) -> Vec<Option<f64>> {
+    let n = closes.len()
+    let out: Vec<Option<f64>> = Vec.new<Option<f64>>()
+    for i in 0..n { out.push(.None) }
+    if period == 0 || n < period + 1 { return out }
+    // seed
+    let gain = 0.0
+    let loss = 0.0
+    for i in 1..=period {
+        let d = closes[i] - closes[i-1]
+        if d > 0.0 { gain += d } else { loss -= d }
+    }
+    let avg_gain = gain / period.to_f64()
+    let avg_loss = loss / period.to_f64()
+    let idx = period
+    out[idx] = .Some(rsi_value(avg_gain, avg_loss))
+    for i in (period+1)..n {
+        let d = closes[i] - closes[i-1]
+        let g = if d > 0.0 { d } else { 0.0 }
+        let l = if d < 0.0 { -d } else { 0.0 }
+        avg_gain = (avg_gain * (period.to_f64() - 1.0) + g) / period.to_f64()
+        avg_loss = (avg_loss * (period.to_f64() - 1.0) + l) / period.to_f64()
+        out[i] = .Some(rsi_value(avg_gain, avg_loss))
+    }
+    out
+}
+
+fn rsi_value(avg_gain: f64, avg_loss: f64) -> f64 {
+    if avg_loss == 0.0 && avg_gain > 0.0 { return 100.0 }
+    if avg_gain == 0.0 && avg_loss > 0.0 { return 0.0 }
+    if avg_gain == 0.0 && avg_loss == 0.0 { return 50.0 }
+    let rs = avg_gain / avg_loss
+    100.0 - (100.0 / (1.0 + rs))
+}
+
+pub fn sma(values: Vec<f64>, period: u64) -> Vec<Option<f64>> {
+    let n = values.len()
+    let out: Vec<Option<f64>> = Vec.new<Option<f64>>()
+    for i in 0..n { out.push(.None) }
+    if period == 0 || n < period { return out }
+    let sum = 0.0
+    for i in 0..period { sum += values[i] }
+    out[period-1] = .Some(sum / period.to_f64())
+    for i in period..n {
+        sum += values[i] - values[i-period]
+        out[i] = .Some(sum / period.to_f64())
+    }
+    out
+}
