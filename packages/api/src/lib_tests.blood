@@ -1,0 +1,5 @@
+namespace ta_api
+
+test "api package version" {
+    assert ta_api.version() == "0.1.0"
+}

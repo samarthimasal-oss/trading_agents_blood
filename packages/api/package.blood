@@ -1,0 +1,9 @@
+Package {
+    name: "ta_api"
+    version: "0.1.0"
+    caps: [.Fs, .Net]
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "ta_domain", source: .Path { path: "../domain" } }
+    ]
+}
