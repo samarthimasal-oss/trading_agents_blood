@@ -1,0 +1,17 @@
+namespace ta_market
+
+pub const MAX_OFFSET_SECONDS: i64 = 14 * 3600
+pub const ROUND_SECONDS: i64 = 900
+
+pub fn tick_offset(server_epoch: f64, utc_epoch: f64) -> Option<i64> {
+    let delta = server_epoch - utc_epoch
+    if delta.abs() > MAX_OFFSET_SECONDS.to_f64() { return .None }
+    let rounded = (delta / ROUND_SECONDS.to_f64()).round() * ROUND_SECONDS.to_f64()
+    let residual = (delta - rounded).abs()
+    if residual > 120.0 { return .None }
+    .Some(rounded.to_i64())
+}
+
+pub fn to_utc_epoch(server_epoch: f64, offset_seconds: i64) -> f64 {
+    server_epoch - (offset_seconds.to_f64())
+}

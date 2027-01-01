@@ -1,0 +1,26 @@
+namespace ta_market
+
+
+pub fn load_bars_csv_text(text: str, tf: ta_domain.Timeframe) -> BarSeries fails { std.Malformed } {
+    let lines = std.text.lines(text)
+    let series = ta_market.new_series(tf)
+    let tf_secs = ta_domain.timeframe_seconds(tf)
+    let i: u64 = 0
+    for line in lines {
+        if i == 0 { i = i + 1; continue }
+        if line.trim().is_empty() { i = i + 1; continue }
+        let cols = line.split(",")
+        if cols.len() != 6 { fail std.Malformed { at: 0 } }
+        let ts: u64 = std.num.parse_u64(cols[0].trim()) ?? 0
+        let o: f64 = std.num.parse_f64(cols[1].trim()) ?? 0.0
+        let h: f64 = std.num.parse_f64(cols[2].trim()) ?? 0.0
+        let l: f64 = std.num.parse_f64(cols[3].trim()) ?? 0.0
+        let c: f64 = std.num.parse_f64(cols[4].trim()) ?? 0.0
+        let v: f64 = std.num.parse_f64(cols[5].trim()) ?? 0.0
+        if ts % tf_secs != 0 { fail std.Malformed { at: 0 } }
+        let bar = Bar { ts_utc: ts, open: o, high: h, low: l, close: c, volume: v }
+        series.bars.push(bar)
+        i = i + 1
+    }
+    series
+}

@@ -1,0 +1,22 @@
+namespace ta_market
+
+@derive(Eq, Show, Copy)
+pub enum QuoteStatus { Ok, Stale, WideSpread, Invalid }
+
+@derive(Eq, Show, Copy)
+pub struct Quote {
+    pub bid: f64
+    pub ask: f64
+    pub ts_utc: u64
+}
+
+pub fn quarantine(q: Quote, now_ts: u64, max_age_secs: u64, max_spread: f64) -> QuoteStatus {
+    if !q.bid.is_finite() || !q.ask.is_finite() { return .Invalid }
+    if q.bid <= 0.0 || q.ask <= 0.0 { return .Invalid }
+    if q.ask < q.bid { return .Invalid }
+    if now_ts < q.ts_utc { return .Invalid }
+    if (now_ts - q.ts_utc) > max_age_secs { return .Stale }
+    let spread = q.ask - q.bid
+    if spread > max_spread { return .WideSpread }
+    .Ok
+}
