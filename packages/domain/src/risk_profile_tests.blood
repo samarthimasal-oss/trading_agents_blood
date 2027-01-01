@@ -1,0 +1,38 @@
+namespace ta_domain
+
+test "profile normalization" {
+    assert ta_domain.normalize_profile("standard")? == .Standard
+    assert ta_domain.normalize_profile(" FUNDED ")? == .Funded
+    assert ta_domain.normalize_profile("")? == .Standard
+    try {
+        let _ = ta_domain.normalize_profile("aggressive")?
+        assert false
+    } catch {
+        e => { assert e == std.Malformed { at: 0 } }
+    }
+}
+
+test "explicit profile overrides configured profile" {
+    let base = ta_domain.default_risk_config()
+    assert ta_domain.apply_profile(base, .None).profile == .Standard
+    let funded = ta_domain.apply_profile(base, .Some(.Funded))
+    assert funded.profile == .Funded
+    assert funded.risk_percent_per_trade == 0.25
+    let standard = ta_domain.apply_profile(funded, .Some(.Standard))
+    assert standard.profile == .Standard
+}
+
+test "funded re-enables disabled guards but keeps stricter positive values" {
+    let base = ta_domain.default_risk_config()
+    let stricter = ta_domain.RiskConfig {
+        profile: .Funded
+        max_daily_loss_percent: 1.5
+        max_equity_drawdown_percent: 0.0
+        max_notional_leverage_per_position: 0.0
+        ..base
+    }
+    let r = ta_domain.apply_profile(stricter, .None)
+    assert r.max_daily_loss_percent == 1.5
+    assert r.max_equity_drawdown_percent == 5.0
+    assert r.max_notional_leverage_per_position == 1.0
+}

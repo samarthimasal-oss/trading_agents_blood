@@ -1,0 +1,1350 @@
+﻿namespace ta_domain
+
+@derive(Eq, Show)
+pub struct ConfigErrors {
+    pub messages: Vec<str>
+}
+
+pub struct Mt5Config {
+    pub terminal_path: str
+    pub login: u64
+    pub password: str
+    pub server: str
+    pub timeout_ms: u64
+    pub deviation_points: f64
+}
+
+pub struct TradingConfig {
+    pub symbols: Vec<str>
+    pub symbol: str
+    pub timeframe: Timeframe
+    pub magic: u64
+    pub bars_history: u64
+    pub poll_seconds: f64
+    pub close_on_opposite: bool
+    pub comment: str
+}
+
+pub struct AgentsConfig {
+    pub ema_fast: u64
+    pub ema_slow: u64
+    pub rsi_period: u64
+    pub rsi_overbought: f64
+    pub rsi_oversold: f64
+    pub atr_period: u64
+    pub atr_sl_mult: f64
+    pub atr_tp_mult: f64
+    pub weight_trend: f64
+    pub weight_momentum: f64
+    pub weight_reversion: f64
+    pub weight_breakout: f64
+    pub weight_pullback: f64
+    pub breakout_lookback: u64
+    pub weight_kronos: f64
+    pub consensus_threshold: f64
+}
+
+@derive(Copy)
+pub struct StrategiesReplayConfig {
+    pub spread_points: f64
+    pub slippage_points: f64
+    pub point: f64
+    pub digits: u64
+    pub warmup_bars: u64
+    pub max_open_positions: u64
+}
+
+pub struct StrategiesConfig {
+    pub enabled: bool
+    pub min_confidence: f64
+    pub min_rr: f64
+    pub max_signals_per_bar: u64
+    pub allow_opposite_directions: bool
+    pub live_enabled: bool
+    pub cooldown_seconds: f64
+    pub promotion_file: str
+    pub live_engines: Vec<str>
+    pub weights: std.Map<str, f64>
+    pub engines: std.Map<str, bool>
+    pub replay: StrategiesReplayConfig
+}
+
+pub struct BacktestConfig {
+    pub start_equity: f64
+    pub bars_history: u64
+    pub commission_per_lot_round_turn: f64
+    pub slippage_points: f64
+    pub spread_points: f64
+    pub spread_points_by_symbol: std.Map<str, f64>
+}
+
+pub struct EaConfig {
+    pub enabled: bool
+    pub host: str
+    pub port: u64
+    pub token_file: str
+    pub heartbeat_ms: u64
+    pub ack_timeout_seconds: f64
+    pub disconnect_grace_seconds: f64
+    pub allow_live: bool
+}
+
+pub struct LoggingConfig {
+    pub db_file: str
+    pub log_file: str
+}
+
+@derive(Copy)
+pub struct KronosExitWatchConfig {
+    pub enabled: bool
+    pub min_atr: f64
+    pub persistence: u64
+}
+
+pub struct KronosConfig {
+    pub enabled: bool
+    pub model: str
+    pub tokenizer: str
+    pub device: str
+    pub max_context: u64
+    pub lookback: u64
+    pub pred_len: u64
+    pub ensemble_runs: u64
+    pub min_agreement: f64
+    pub max_path_move_atr: f64
+    pub timeframes: Vec<str>
+    pub t: f64
+    pub top_p: f64
+    pub sample_count: u64
+    pub min_move_atr: f64
+    pub max_path_move_pct: f64
+    pub htf_confluence: f64
+    pub exit_watch: KronosExitWatchConfig
+}
+
+pub struct NewsConfig {
+    pub enabled: bool
+    pub window_before_min: f64
+    pub window_after_min: f64
+    pub min_impact: str
+}
+
+pub struct TelegramConfig {
+    pub enabled: bool
+    pub bot_token: str
+    pub chat_id: i64
+    pub token_file: str
+    pub max_len: u64
+}
+
+pub struct AiConfig {
+    pub enabled: bool
+    pub fail_closed: bool
+    pub threshold: f64
+    pub min_oos_auc: f64
+    pub model_path: str
+    pub metadata_path: str
+}
+
+pub struct Config {
+    pub mt5: Mt5Config
+    pub trading: TradingConfig
+    pub agents: AgentsConfig
+    pub risk: RiskConfig
+    pub strategies: StrategiesConfig
+    pub backtest: BacktestConfig
+    pub ea: EaConfig
+    pub logging: LoggingConfig
+    pub kronos: KronosConfig
+    pub news: NewsConfig
+    pub telegram: TelegramConfig
+    pub ai: AiConfig
+}
+
+priv fn push_error(mut errors: Vec<str>, message: str) {
+    errors.push(message.clone())
+}
+
+@derive(Copy)
+enum SectionLookup {
+    Found(std.json.Cursor),
+    Missing,
+    Invalid,
+}
+
+priv fn lookup_section(root: std.json.Cursor, key: str, required: bool, empty: std.json.Cursor) -> SectionLookup fails { std.json.Bad } {
+    match root.opt_field(key)? {
+        .None => {
+            if required { .Missing } else { .Found(empty) }
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Object { .Found(c) }
+            else if kind == .Null && !required { .Found(empty) }
+            else { .Invalid }
+        }
+    }
+}
+
+priv fn str_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, required: bool, default: str) -> str fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => {
+            if required { push_error(mut errors, "${path}.${key}: missing") }
+            default.clone()
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null {
+                if required { push_error(mut errors, "${path}.${key}: missing") }
+                return default.clone()
+            }
+            if kind != .Str {
+                push_error(mut errors, "${path}.${key}: must be a string")
+                return default.clone()
+            }
+            let value = c.as_str()?
+            if required && value.len() == 0 {
+                push_error(mut errors, "${path}.${key}: missing")
+                return default.clone()
+            }
+            value
+        }
+    }
+}
+
+priv fn num_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, required: bool, default: f64, lo: Option<f64>, hi: Option<f64>) -> f64 fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => {
+            if required { push_error(mut errors, "${path}.${key}: missing") }
+            default
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null {
+                if required { push_error(mut errors, "${path}.${key}: missing") }
+                return default
+            }
+            if kind != .Number {
+                push_error(mut errors, "${path}.${key}: must be a number")
+                return default
+            }
+            let parsed = try { c.as_f64()? }
+            let value = match parsed {
+                .Ok(v) => v
+                .Err(_) => {
+                    push_error(mut errors, "${path}.${key}: must be a number")
+                    return default
+                }
+            }
+            if value.is_nan() || value.is_infinite() {
+                push_error(mut errors, "${path}.${key}: must be a number")
+                return default
+            }
+            if lo is .Some(min) {
+                if value < min { push_error(mut errors, "${path}.${key}: below minimum") }
+            }
+            if hi is .Some(max) {
+                if value > max { push_error(mut errors, "${path}.${key}: above maximum") }
+            }
+            value
+        }
+    }
+}
+
+priv fn int_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, required: bool, default: u64, lo: Option<i64>, hi: Option<i64>) -> u64 fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => {
+            if required { push_error(mut errors, "${path}.${key}: missing") }
+            default
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null {
+                if required { push_error(mut errors, "${path}.${key}: missing") }
+                return default
+            }
+            if kind != .Number {
+                push_error(mut errors, "${path}.${key}: must be an integer")
+                return default
+            }
+            let parsed = try { c.as_i64()? }
+            let value = match parsed {
+                .Ok(v) => v
+                .Err(_) => {
+                    push_error(mut errors, "${path}.${key}: must be an integer")
+                    return default
+                }
+            }
+            if lo is .Some(min) {
+                if value < min {
+                    push_error(mut errors, "${path}.${key}: below minimum")
+                    return default
+                }
+            }
+            if hi is .Some(max) {
+                if value > max {
+                    push_error(mut errors, "${path}.${key}: above maximum")
+                    return default
+                }
+            }
+            value.to_u64()
+        }
+    }
+}
+
+priv fn bool_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, default: bool) -> bool fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Bool {
+                push_error(mut errors, "${path}.${key}: must be true/false")
+                return default
+            }
+            c.as_bool()?
+        }
+    }
+}
+
+priv fn raw_str(obj: std.json.Cursor, key: str, default: str) -> str fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default.clone()
+        .Some(c) => {
+            let parsed = try { c.as_str()? }
+            match parsed {
+                .Ok(v) => v
+                .Err(_) => default.clone()
+            }
+        }
+    }
+}
+
+priv fn raw_f64(obj: std.json.Cursor, key: str, default: f64) -> f64 fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default
+        .Some(c) => {
+            let parsed = try { c.as_f64()? }
+            match parsed {
+                .Ok(v) => v
+                .Err(_) => default
+            }
+        }
+    }
+}
+
+priv fn raw_u64(obj: std.json.Cursor, key: str, default: u64) -> u64 fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default
+        .Some(c) => {
+            let parsed = try { c.as_u64()? }
+            match parsed {
+                .Ok(v) => v
+                .Err(_) => default
+            }
+        }
+    }
+}
+
+priv fn raw_i64(obj: std.json.Cursor, key: str, default: i64) -> i64 fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default
+        .Some(c) => {
+            let parsed = try { c.as_i64()? }
+            match parsed {
+                .Ok(v) => v
+                .Err(_) => default
+            }
+        }
+    }
+}
+
+priv fn raw_bool(obj: std.json.Cursor, key: str, default: bool) -> bool fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => default
+        .Some(c) => {
+            let parsed = try { c.as_bool()? }
+            match parsed {
+                .Ok(v) => v
+                .Err(_) => default
+            }
+        }
+    }
+}
+
+priv fn raw_opt_i64(obj: std.json.Cursor, key: str) -> Option<i64> fails { std.json.Bad } {
+    match obj.opt_field(key)? {
+        .None => .None
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Number { return .None }
+            let parsed = try { c.as_i64()? }
+            match parsed {
+                .Ok(v) => .Some(v)
+                .Err(_) => .None
+            }
+        }
+    }
+}
+
+priv fn symbols_field(mut errors: Vec<str>, obj: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    match obj.opt_field("symbols")? {
+        .None => {
+            push_error(mut errors, "trading.symbols: must be a non-empty list")
+            out
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Array {
+                push_error(mut errors, "trading.symbols: must be a non-empty list")
+                return out
+            }
+            let arr = c
+            loop {
+                match arr.next_elem()? {
+                    .Some(e) => {
+                        let ek = e.kind()?
+                        if ek != .Str {
+                            push_error(mut errors, "trading.symbols: every entry must be a non-empty string")
+                            return Vec.new<str>()
+                        }
+                        let s = e.as_str()?
+                        if s.trim().len() == 0 {
+                            push_error(mut errors, "trading.symbols: every entry must be a non-empty string")
+                            return Vec.new<str>()
+                        }
+                        out.push(s)
+                    }
+                    .None => break
+                }
+            }
+            if out.len() == 0 {
+                push_error(mut errors, "trading.symbols: must be a non-empty list")
+            }
+            out
+        }
+    }
+}
+
+priv fn string_list_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, strict: bool, nonempty_items: bool) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    match obj.opt_field(key)? {
+        .None => out
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return out }
+            if kind != .Array {
+                if strict { push_error(mut errors, "${path}: must be a list of strings") }
+                return out
+            }
+            let arr = c
+            loop {
+                match arr.next_elem()? {
+                    .Some(e) => {
+                        let ek = e.kind()?
+                        if ek != .Str {
+                            if strict { push_error(mut errors, "${path}: must be a list of strings") }
+                            return Vec.new<str>()
+                        }
+                        let s = e.as_str()?
+                        if nonempty_items && s.trim().len() == 0 {
+                            if strict { push_error(mut errors, "${path}: entries must be non-empty strings") }
+                            return Vec.new<str>()
+                        }
+                        out.push(s)
+                    }
+                    .None => break
+                }
+            }
+            out
+        }
+    }
+}
+
+priv fn number_map_field(mut errors: Vec<str>, obj: std.json.Cursor, key: str, path: str, lo: f64, hi: f64) -> std.Map<str, f64> fails { std.json.Bad } {
+    let out = std.Map.new<str, f64>()
+    match obj.opt_field(key)? {
+        .None => out
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return out }
+            if kind != .Object {
+                push_error(mut errors, "${path}: must be an object")
+                return out
+            }
+            let it = c
+            loop {
+                match it.next_field()? {
+                    .Some(f) => {
+                        let name = f.key_str()?
+                        if name.trim().len() == 0 {
+                            push_error(mut errors, "${path}: keys must be symbol names")
+                        } else {
+                            let vk = f.value.kind()?
+                            if vk != .Number {
+                                push_error(mut errors, "${path}.${name}: must be a number between 0 and 1000000")
+                            } else {
+                                let parsed = try { f.value.as_f64()? }
+                                match parsed {
+                                    .Ok(v) => {
+                                        if v < lo || v > hi {
+                                            push_error(mut errors, "${path}.${name}: must be a number between 0 and 1000000")
+                                        } else {
+                                            out.insert(name, v)
+                                        }
+                                    }
+                                    .Err(_) => {
+                                        push_error(mut errors, "${path}.${name}: must be a number between 0 and 1000000")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .None => break
+                }
+            }
+            out
+        }
+    }
+}
+
+priv fn weights_map_field(mut errors: Vec<str>, obj: std.json.Cursor) -> std.Map<str, f64> fails { std.json.Bad } {
+    let out = std.Map.new<str, f64>()
+    match obj.opt_field("weights")? {
+        .None => out
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return out }
+            if kind != .Object {
+                push_error(mut errors, "strategies.weights: must be an object")
+                return out
+            }
+            let it = c
+            loop {
+                match it.next_field()? {
+                    .Some(f) => {
+                        let name = f.key_str()?
+                        let vk = f.value.kind()?
+                        if vk != .Number {
+                            push_error(mut errors, "strategies.weights.${name}: must be between 0 and 10")
+                        } else {
+                            let parsed = try { f.value.as_f64()? }
+                            match parsed {
+                                .Ok(v) => {
+                                    if v < 0.0 || v > 10.0 {
+                                        push_error(mut errors, "strategies.weights.${name}: must be between 0 and 10")
+                                    } else {
+                                        out.insert(name, v)
+                                    }
+                                }
+                                .Err(_) => {
+                                    push_error(mut errors, "strategies.weights.${name}: must be between 0 and 10")
+                                }
+                            }
+                        }
+                    }
+                    .None => break
+                }
+            }
+            out
+        }
+    }
+}
+
+priv fn known_engine(name: str) -> bool {
+    name == "trend" || name == "breakout" || name == "smc" || name == "momentum" || name == "mean_reversion"
+}
+
+priv fn live_engines_field(mut errors: Vec<str>, obj: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    match obj.opt_field("live_engines")? {
+        .None => out
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return out }
+            if kind != .Array {
+                push_error(mut errors, "strategies.live_engines: must be a list of engine names")
+                return out
+            }
+            let arr = c
+            loop {
+                match arr.next_elem()? {
+                    .Some(e) => {
+                        let ek = e.kind()?
+                        if ek != .Str {
+                            push_error(mut errors, "strategies.live_engines: must be a list of engine names")
+                            return Vec.new<str>()
+                        }
+                        let s = e.as_str()?
+                        if s.trim().len() == 0 {
+                            push_error(mut errors, "strategies.live_engines: must be a list of engine names")
+                            return Vec.new<str>()
+                        }
+                        if !known_engine(s) {
+                            push_error(mut errors, "strategies.live_engines: unknown engine")
+                        } else {
+                            out.push(s)
+                        }
+                    }
+                    .None => break
+                }
+            }
+            out
+        }
+    }
+}
+
+priv fn engines_map_field(mut errors: Vec<str>, obj: std.json.Cursor) -> std.Map<str, bool> fails { std.json.Bad } {
+    let out = std.Map.new<str, bool>()
+    match obj.opt_field("engines")? {
+        .None => out
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return out }
+            if kind != .Object {
+                push_error(mut errors, "strategies.engines: must be an object")
+                return out
+            }
+            let it = c
+            loop {
+                match it.next_field()? {
+                    .Some(f) => {
+                        let name = f.key_str()?
+                        if !known_engine(name) {
+                            push_error(mut errors, "strategies.engines.${name}: unknown strategy")
+                        } else {
+                            let vk = f.value.kind()?
+                            if vk != .Object {
+                                push_error(mut errors, "strategies.engines.${name}: must be an object")
+                            } else {
+                                let enabled = bool_field(mut errors, f.value, "enabled", "strategies.engines.${name}", false)?
+                                out.insert(name, enabled)
+                            }
+                        }
+                    }
+                    .None => break
+                }
+            }
+            out
+        }
+    }
+}
+
+priv fn hours_field(mut errors: Vec<str>, obj: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
+    let fallback: Vec<f64> = [0.0, 24.0]
+    match obj.opt_field("trading_hours_utc")? {
+        .None => {
+            push_error(mut errors, "risk.trading_hours_utc: must be [start_hour, end_hour]")
+            fallback
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Array {
+                push_error(mut errors, "risk.trading_hours_utc: must be [start_hour, end_hour]")
+                return fallback
+            }
+            let vals = Vec.new<f64>()
+            let arr = c
+            loop {
+                match arr.next_elem()? {
+                    .Some(e) => {
+                        let ek = e.kind()?
+                        if ek != .Number {
+                            push_error(mut errors, "risk.trading_hours_utc: must be [start_hour, end_hour]")
+                            return fallback
+                        }
+                        let parsed = try { e.as_f64()? }
+                        match parsed {
+                            .Ok(v) => vals.push(v)
+                            .Err(_) => {
+                                push_error(mut errors, "risk.trading_hours_utc: must be [start_hour, end_hour]")
+                                return fallback
+                            }
+                        }
+                    }
+                    .None => break
+                }
+            }
+            if vals.len() != 2 {
+                push_error(mut errors, "risk.trading_hours_utc: must be [start_hour, end_hour]")
+                return fallback
+            }
+            let start = vals[0]
+            let end = vals[1]
+            if !(start >= 0.0 && start < end && end <= 24.0) {
+                push_error(mut errors, "risk.trading_hours_utc: require 0 <= start < end <= 24")
+            }
+            vals
+        }
+    }
+}
+
+priv fn parse_mt5(mut errors: Vec<str>, obj: std.json.Cursor) -> Mt5Config fails { std.json.Bad } {
+    let terminal_path = str_field(mut errors, obj, "terminal_path", "mt5", false, "")?
+    let login = int_field(mut errors, obj, "login", "mt5", false, 0, .Some(0), .None)?
+    let timeout_ms = int_field(mut errors, obj, "timeout_ms", "mt5", false, 60000, .Some(1000), .Some(600000))?
+    let deviation_points = num_field(mut errors, obj, "deviation_points", "mt5", false, 20.0, .Some(0.0), .Some(10000.0))?
+    let password = raw_str(obj, "password", "")?
+    let server = raw_str(obj, "server", "")?
+    Mt5Config {
+        terminal_path: terminal_path
+        login: login
+        password: password
+        server: server
+        timeout_ms: timeout_ms
+        deviation_points: deviation_points
+    }
+}
+
+priv fn parse_trading(mut errors: Vec<str>, obj: std.json.Cursor) -> TradingConfig fails { std.json.Bad } {
+    let symbols = symbols_field(mut errors, obj)?
+    let tf: Timeframe = match obj.opt_field("timeframe")? {
+        .None => {
+            push_error(mut errors, "trading.timeframe: invalid timeframe")
+            Timeframe.M15
+        }
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Str {
+                push_error(mut errors, "trading.timeframe: invalid timeframe")
+                Timeframe.M15
+            } else {
+                let s = c.as_str()?
+                let parsed = try { parse_timeframe(s)? }
+                match parsed {
+                    .Ok(v) => v
+                    .Err(_) => {
+                        push_error(mut errors, "trading.timeframe: invalid timeframe")
+                        Timeframe.M15
+                    }
+                }
+            }
+        }
+    }
+    let magic = int_field(mut errors, obj, "magic", "trading", true, 0, .Some(1), .None)?
+    let bars_history = int_field(mut errors, obj, "bars_history", "trading", true, 300, .Some(100), .Some(100000))?
+    let poll_seconds = num_field(mut errors, obj, "poll_seconds", "trading", true, 15.0, .Some(1.0), .Some(3600.0))?
+    let close_on_opposite = bool_field(mut errors, obj, "close_on_opposite", "trading", false)?
+    let symbol_raw = match obj.opt_field("symbol")? {
+        .None => ""
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { "" }
+            else if kind != .Str {
+                push_error(mut errors, "trading.symbol: must be a string")
+                ""
+            } else {
+                c.as_str()?
+            }
+        }
+    }
+    let symbol = if symbol_raw.len() == 0 {
+        if symbols.len() > 0 { symbols[0].clone() } else { "" }
+    } else {
+        if symbols.len() > 0 && !symbols.contains(symbol_raw) {
+            push_error(mut errors, "trading.symbol: must appear in trading.symbols")
+        }
+        symbol_raw
+    }
+    let comment = raw_str(obj, "comment", "")?
+    TradingConfig {
+        symbols: symbols
+        symbol: symbol
+        timeframe: tf
+        magic: magic
+        bars_history: bars_history
+        poll_seconds: poll_seconds
+        close_on_opposite: close_on_opposite
+        comment: comment
+    }
+}
+
+priv fn parse_agents(mut errors: Vec<str>, obj: std.json.Cursor) -> AgentsConfig fails { std.json.Bad } {
+    let ema_fast = int_field(mut errors, obj, "ema_fast", "agents", true, 0, .Some(2), .Some(1000))?
+    let ema_slow = int_field(mut errors, obj, "ema_slow", "agents", true, 0, .Some(2), .Some(1000))?
+    let rsi_period = int_field(mut errors, obj, "rsi_period", "agents", true, 0, .Some(2), .Some(1000))?
+    let atr_period = int_field(mut errors, obj, "atr_period", "agents", true, 0, .Some(2), .Some(1000))?
+    let breakout_lookback = int_field(mut errors, obj, "breakout_lookback", "agents", true, 0, .Some(2), .Some(1000))?
+    let atr_sl_mult = num_field(mut errors, obj, "atr_sl_mult", "agents", true, 0.0, .Some(0.05), .Some(50.0))?
+    let atr_tp_mult = num_field(mut errors, obj, "atr_tp_mult", "agents", true, 0.0, .Some(0.05), .Some(50.0))?
+    let weight_trend = num_field(mut errors, obj, "weight_trend", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let weight_momentum = num_field(mut errors, obj, "weight_momentum", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let weight_reversion = num_field(mut errors, obj, "weight_reversion", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let weight_breakout = num_field(mut errors, obj, "weight_breakout", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let weight_pullback = num_field(mut errors, obj, "weight_pullback", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let weight_kronos = num_field(mut errors, obj, "weight_kronos", "agents", false, 0.0, .Some(0.0), .Some(10.0))?
+    let consensus_threshold = num_field(mut errors, obj, "consensus_threshold", "agents", true, 0.0, .Some(0.0), .Some(1.0))?
+    match raw_opt_i64(obj, "ema_fast")? {
+        .Some(fast) => {
+            match raw_opt_i64(obj, "ema_slow")? {
+                .Some(slow) => {
+                    if fast >= slow {
+                        push_error(mut errors, "agents.ema_fast: must be smaller than agents.ema_slow")
+                    }
+                }
+                .None => ()
+            }
+        }
+        .None => ()
+    }
+    let rsi_overbought = raw_f64(obj, "rsi_overbought", 70.0)?
+    let rsi_oversold = raw_f64(obj, "rsi_oversold", 30.0)?
+    AgentsConfig {
+        ema_fast: ema_fast
+        ema_slow: ema_slow
+        rsi_period: rsi_period
+        rsi_overbought: rsi_overbought
+        rsi_oversold: rsi_oversold
+        atr_period: atr_period
+        atr_sl_mult: atr_sl_mult
+        atr_tp_mult: atr_tp_mult
+        weight_trend: weight_trend
+        weight_momentum: weight_momentum
+        weight_reversion: weight_reversion
+        weight_breakout: weight_breakout
+        weight_pullback: weight_pullback
+        breakout_lookback: breakout_lookback
+        weight_kronos: weight_kronos
+        consensus_threshold: consensus_threshold
+    }
+}
+
+priv fn parse_risk(mut errors: Vec<str>, obj: std.json.Cursor) -> RiskConfig fails { std.json.Bad } {
+    let profile: RiskProfile = match obj.opt_field("profile")? {
+        .None => RiskProfile.Standard
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Str {
+                push_error(mut errors, "risk.profile: must be 'standard' or 'funded'")
+                RiskProfile.Standard
+            } else {
+                let s = c.as_str()?
+                let name = s.trim().lower()
+                if name == "funded" {
+                    RiskProfile.Funded
+                } else if name == "standard" {
+                    RiskProfile.Standard
+                } else {
+                    push_error(mut errors, "risk.profile: must be 'standard' or 'funded'")
+                    RiskProfile.Standard
+                }
+            }
+        }
+    }
+    let risk_percent_per_trade = num_field(mut errors, obj, "risk_percent_per_trade", "risk", true, 0.0, .Some(0.0), .Some(5.0))?
+    let fixed_lot = num_field(mut errors, obj, "fixed_lot", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let max_notional_leverage_per_position = num_field(mut errors, obj, "max_notional_leverage_per_position", "risk", false, 2.5, .Some(0.0), .Some(100.0))?
+    let max_positions = int_field(mut errors, obj, "max_positions", "risk", true, 0, .Some(1), .Some(50))?
+    let max_open_same_symbol = int_field(mut errors, obj, "max_open_same_symbol", "risk", true, 0, .Some(1), .Some(20))?
+    let reconcile_seconds = num_field(mut errors, obj, "reconcile_seconds", "risk", false, 300.0, .Some(10.0), .Some(86400.0))?
+    let max_daily_loss_percent = num_field(mut errors, obj, "max_daily_loss_percent", "risk", true, 0.0, .Some(0.0), .Some(100.0))?
+    let max_equity_drawdown_percent = num_field(mut errors, obj, "max_equity_drawdown_percent", "risk", true, 0.0, .Some(0.0), .Some(100.0))?
+    let max_spread_points = num_field(mut errors, obj, "max_spread_points", "risk", true, 0.0, .Some(0.0), .Some(1000000.0))?
+    let max_spread_points_by_symbol = number_map_field(mut errors, obj, "max_spread_points_by_symbol", "risk.max_spread_points_by_symbol", 0.0, 1000000.0)?
+    let breakeven_atr = num_field(mut errors, obj, "breakeven_atr", "risk", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let trailing_atr = num_field(mut errors, obj, "trailing_atr", "risk", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let trailing_step_atr = num_field(mut errors, obj, "trailing_step_atr", "risk", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let partial_close_enabled = bool_field(mut errors, obj, "partial_close_enabled", "risk", false)?
+    let partial_close_at_r = num_field(mut errors, obj, "partial_close_at_r", "risk", false, 1.0, .Some(0.1), .Some(100.0))?
+    let partial_close_pct = num_field(mut errors, obj, "partial_close_pct", "risk", false, 50.0, .Some(1.0), .Some(100.0))?
+    let time_stop_minutes = num_field(mut errors, obj, "time_stop_minutes", "risk", false, 0.0, .Some(0.0), .Some(100000.0))?
+    let dead_market_atr_ratio = num_field(mut errors, obj, "dead_market_atr_ratio", "risk", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let min_gap_seconds_between_same_symbol_trades = num_field(mut errors, obj, "min_gap_seconds_between_same_symbol_trades", "risk", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let funded_account_login = int_field(mut errors, obj, "funded_account_login", "risk", false, 0, .Some(0), .None)?
+    let funded_starting_balance = num_field(mut errors, obj, "funded_starting_balance", "risk", false, 0.0, .Some(1.0), .Some(1000000000.0))?
+    let funded_validation_trial_id = str_field(mut errors, obj, "funded_validation_trial_id", "risk", false, "")?
+    let funded_day_boundary = match obj.opt_field("funded_day_boundary")? {
+        .None => "server"
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Str {
+                push_error(mut errors, "risk.funded_day_boundary: must be 'server' or 'utc'")
+                "server"
+            } else {
+                let s = c.as_str()?
+                if s != "server" && s != "utc" {
+                    push_error(mut errors, "risk.funded_day_boundary: must be 'server' or 'utc'")
+                }
+                s
+            }
+        }
+    }
+    let max_gross_leverage = num_field(mut errors, obj, "max_gross_leverage", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let max_entry_slippage_atr = num_field(mut errors, obj, "max_entry_slippage_atr", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let min_stop_atr = num_field(mut errors, obj, "min_stop_atr", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let max_stop_atr = num_field(mut errors, obj, "max_stop_atr", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let min_rr = num_field(mut errors, obj, "min_rr", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let min_margin_level = num_field(mut errors, obj, "min_margin_level", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let min_scale = num_field(mut errors, obj, "min_scale", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let soft_loss_scale = num_field(mut errors, obj, "soft_loss_scale", "risk", false, 0.0, .Some(0.0), .Some(1000.0))?
+    let max_daily_trades = int_field(mut errors, obj, "max_daily_trades", "risk", false, 0, .Some(0), .Some(10000))?
+    let max_loss_streak = int_field(mut errors, obj, "max_loss_streak", "risk", false, 0, .Some(0), .Some(10000))?
+    let soft_loss_streak = int_field(mut errors, obj, "soft_loss_streak", "risk", false, 0, .Some(0), .Some(10000))?
+    let loss_streak_cooldown_hours = num_field(mut errors, obj, "loss_streak_cooldown_hours", "risk", false, 0.0, .Some(0.0), .Some(336.0))?
+    let governor_state_file = str_field(mut errors, obj, "governor_state_file", "risk", false, "")?
+    let trading_hours_utc = hours_field(mut errors, obj)?
+    RiskConfig {
+        profile: profile
+        risk_percent_per_trade: risk_percent_per_trade
+        fixed_lot: fixed_lot
+        max_notional_leverage_per_position: max_notional_leverage_per_position
+        max_positions: max_positions
+        max_open_same_symbol: max_open_same_symbol
+        reconcile_seconds: reconcile_seconds
+        max_daily_loss_percent: max_daily_loss_percent
+        max_equity_drawdown_percent: max_equity_drawdown_percent
+        max_spread_points: max_spread_points
+        max_spread_points_by_symbol: max_spread_points_by_symbol
+        breakeven_atr: breakeven_atr
+        trailing_atr: trailing_atr
+        trailing_step_atr: trailing_step_atr
+        partial_close_enabled: partial_close_enabled
+        partial_close_at_r: partial_close_at_r
+        partial_close_pct: partial_close_pct
+        time_stop_minutes: time_stop_minutes
+        dead_market_atr_ratio: dead_market_atr_ratio
+        trading_hours_utc: trading_hours_utc
+        min_gap_seconds_between_same_symbol_trades: min_gap_seconds_between_same_symbol_trades
+        funded_account_login: funded_account_login
+        funded_starting_balance: funded_starting_balance
+        funded_validation_trial_id: funded_validation_trial_id
+        funded_day_boundary: funded_day_boundary
+        max_gross_leverage: max_gross_leverage
+        max_entry_slippage_atr: max_entry_slippage_atr
+        min_stop_atr: min_stop_atr
+        max_stop_atr: max_stop_atr
+        min_rr: min_rr
+        min_margin_level: min_margin_level
+        min_scale: min_scale
+        soft_loss_scale: soft_loss_scale
+        max_daily_trades: max_daily_trades
+        max_loss_streak: max_loss_streak
+        soft_loss_streak: soft_loss_streak
+        loss_streak_cooldown_hours: loss_streak_cooldown_hours
+        governor_state_file: governor_state_file
+    }
+}
+
+priv fn default_replay() -> StrategiesReplayConfig {
+    StrategiesReplayConfig {
+        spread_points: 0.0
+        slippage_points: 0.0
+        point: 0.0
+        digits: 0
+        warmup_bars: 0
+        max_open_positions: 0
+    }
+}
+
+priv fn parse_replay(mut errors: Vec<str>, obj: std.json.Cursor) -> StrategiesReplayConfig fails { std.json.Bad } {
+    match obj.opt_field("replay")? {
+        .None => default_replay()
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind == .Null { return default_replay() }
+            if kind != .Object {
+                push_error(mut errors, "strategies.replay: must be an object")
+                return default_replay()
+            }
+            let spread_points = num_field(mut errors, c, "spread_points", "strategies.replay", false, 0.0, .Some(0.0), .Some(1000000.0))?
+            let slippage_points = num_field(mut errors, c, "slippage_points", "strategies.replay", false, 0.0, .Some(0.0), .Some(1000000.0))?
+            let point = num_field(mut errors, c, "point", "strategies.replay", false, 0.0, .Some(0.0), .Some(1000000.0))?
+            let digits = int_field(mut errors, c, "digits", "strategies.replay", false, 0, .Some(0), .Some(10))?
+            let warmup_bars = int_field(mut errors, c, "warmup_bars", "strategies.replay", false, 0, .Some(1), .Some(100000))?
+            let max_open_positions = int_field(mut errors, c, "max_open_positions", "strategies.replay", false, 0, .Some(1), .Some(100))?
+            StrategiesReplayConfig {
+                spread_points: spread_points
+                slippage_points: slippage_points
+                point: point
+                digits: digits
+                warmup_bars: warmup_bars
+                max_open_positions: max_open_positions
+            }
+        }
+    }
+}
+
+priv fn parse_strategies(mut errors: Vec<str>, obj: std.json.Cursor) -> StrategiesConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "strategies", false)?
+    let min_confidence = num_field(mut errors, obj, "min_confidence", "strategies", false, 0.0, .Some(0.0), .Some(1.0))?
+    let min_rr = num_field(mut errors, obj, "min_rr", "strategies", false, 0.0, .Some(0.0), .Some(10.0))?
+    let max_signals_per_bar = int_field(mut errors, obj, "max_signals_per_bar", "strategies", false, 1, .Some(1), .Some(20))?
+    let allow_opposite_directions = bool_field(mut errors, obj, "allow_opposite_directions", "strategies", false)?
+    let live_enabled = bool_field(mut errors, obj, "live_enabled", "strategies", false)?
+    let cooldown_seconds = num_field(mut errors, obj, "cooldown_seconds", "strategies", false, 0.0, .Some(0.0), .Some(86400.0))?
+    let promotion_file = str_field(mut errors, obj, "promotion_file", "strategies", false, "")?
+    let live_engines = live_engines_field(mut errors, obj)?
+    let weights = weights_map_field(mut errors, obj)?
+    let engines = engines_map_field(mut errors, obj)?
+    let replay = parse_replay(mut errors, obj)?
+    StrategiesConfig {
+        enabled: enabled
+        min_confidence: min_confidence
+        min_rr: min_rr
+        max_signals_per_bar: max_signals_per_bar
+        allow_opposite_directions: allow_opposite_directions
+        live_enabled: live_enabled
+        cooldown_seconds: cooldown_seconds
+        promotion_file: promotion_file
+        live_engines: live_engines
+        weights: weights
+        engines: engines
+        replay: replay
+    }
+}
+
+priv fn parse_backtest(mut errors: Vec<str>, obj: std.json.Cursor) -> BacktestConfig fails { std.json.Bad } {
+    let start_equity = num_field(mut errors, obj, "start_equity", "backtest", false, 100000.0, .Some(1.0), .Some(1000000000.0))?
+    let bars_history = int_field(mut errors, obj, "bars_history", "backtest", false, 300, .Some(100), .Some(100000))?
+    let commission_per_lot_round_turn = num_field(mut errors, obj, "commission_per_lot_round_turn", "backtest", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let slippage_points = num_field(mut errors, obj, "slippage_points", "backtest", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let spread_points = num_field(mut errors, obj, "spread_points", "backtest", false, 0.0, .Some(0.0), .Some(1000000.0))?
+    let spread_points_by_symbol = number_map_field(mut errors, obj, "spread_points_by_symbol", "backtest.spread_points_by_symbol", 0.0, 1000000.0)?
+    BacktestConfig {
+        start_equity: start_equity
+        bars_history: bars_history
+        commission_per_lot_round_turn: commission_per_lot_round_turn
+        slippage_points: slippage_points
+        spread_points: spread_points
+        spread_points_by_symbol: spread_points_by_symbol
+    }
+}
+
+priv fn parse_ea(mut errors: Vec<str>, obj: std.json.Cursor) -> EaConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "ea", false)?
+    let allow_live = bool_field(mut errors, obj, "allow_live", "ea", false)?
+    let host = match obj.opt_field("host")? {
+        .None => "127.0.0.1"
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Str {
+                push_error(mut errors, "ea.host: must be a non-empty string")
+                "127.0.0.1"
+            } else {
+                let s = c.as_str()?
+                if s.trim().len() == 0 {
+                    push_error(mut errors, "ea.host: must be a non-empty string")
+                    "127.0.0.1"
+                } else if s != "127.0.0.1" && s != "localhost" && s != "::1" {
+                    push_error(mut errors, "ea.host: v1 supports loopback only (127.0.0.1/localhost/::1)")
+                    s
+                } else {
+                    s
+                }
+            }
+        }
+    }
+    let port = int_field(mut errors, obj, "port", "ea", false, 8765, .Some(1), .Some(65535))?
+    let heartbeat_ms = int_field(mut errors, obj, "heartbeat_ms", "ea", false, 1000, .Some(250), .Some(60000))?
+    let ack_timeout_seconds = num_field(mut errors, obj, "ack_timeout_seconds", "ea", false, 10.0, .Some(1.0), .Some(120.0))?
+    let disconnect_grace_seconds = num_field(mut errors, obj, "disconnect_grace_seconds", "ea", false, 30.0, .Some(5.0), .Some(600.0))?
+    let token_file = str_field(mut errors, obj, "token_file", "ea", false, "")?
+    EaConfig {
+        enabled: enabled
+        host: host
+        port: port
+        token_file: token_file
+        heartbeat_ms: heartbeat_ms
+        ack_timeout_seconds: ack_timeout_seconds
+        disconnect_grace_seconds: disconnect_grace_seconds
+        allow_live: allow_live
+    }
+}
+
+priv fn parse_logging(mut errors: Vec<str>, obj: std.json.Cursor) -> LoggingConfig fails { std.json.Bad } {
+    let db_file = str_field(mut errors, obj, "db_file", "logging", true, "")?
+    let log_file = str_field(mut errors, obj, "log_file", "logging", true, "")?
+    LoggingConfig {
+        db_file: db_file
+        log_file: log_file
+    }
+}
+
+priv fn default_exit_watch() -> KronosExitWatchConfig {
+    KronosExitWatchConfig {
+        enabled: false
+        min_atr: 0.0
+        persistence: 0
+    }
+}
+
+priv fn parse_exit_watch(obj: std.json.Cursor) -> KronosExitWatchConfig fails { std.json.Bad } {
+    match obj.opt_field("exit_watch")? {
+        .None => default_exit_watch()
+        .Some(c) => {
+            let kind = c.kind()?
+            if kind != .Object { return default_exit_watch() }
+            KronosExitWatchConfig {
+                enabled: raw_bool(c, "enabled", false)?
+                min_atr: raw_f64(c, "min_atr", 0.0)?
+                persistence: raw_u64(c, "persistence", 0)?
+            }
+        }
+    }
+}
+
+priv fn parse_kronos(mut errors: Vec<str>, obj: std.json.Cursor) -> KronosConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "kronos", false)?
+    let model = raw_str(obj, "model", "")?
+    let tokenizer = raw_str(obj, "tokenizer", "")?
+    let device = raw_str(obj, "device", "")?
+    let t = raw_f64(obj, "T", 1.0)?
+    let top_p = raw_f64(obj, "top_p", 0.9)?
+    let sample_count = raw_u64(obj, "sample_count", 1)?
+    let min_move_atr = raw_f64(obj, "min_move_atr", 0.25)?
+    let max_path_move_pct = raw_f64(obj, "max_path_move_pct", 0.10)?
+    let htf_confluence = raw_f64(obj, "htf_confluence", 0.0)?
+    let max_context = if enabled {
+        int_field(mut errors, obj, "max_context", "kronos", false, 512, .Some(64), .Some(100000))?
+    } else {
+        raw_u64(obj, "max_context", 512)?
+    }
+    let lookback = if enabled {
+        int_field(mut errors, obj, "lookback", "kronos", true, 384, .Some(60), .Some(100000))?
+    } else {
+        raw_u64(obj, "lookback", 384)?
+    }
+    let pred_len = if enabled {
+        int_field(mut errors, obj, "pred_len", "kronos", true, 24, .Some(1), .Some(512))?
+    } else {
+        raw_u64(obj, "pred_len", 24)?
+    }
+    let ensemble_runs = if enabled {
+        int_field(mut errors, obj, "ensemble_runs", "kronos", true, 1, .Some(1), .Some(10))?
+    } else {
+        raw_u64(obj, "ensemble_runs", 1)?
+    }
+    let min_agreement = if enabled {
+        num_field(mut errors, obj, "min_agreement", "kronos", true, 0.6, .Some(0.0), .Some(1.0))?
+    } else {
+        raw_f64(obj, "min_agreement", 0.6)?
+    }
+    let max_path_move_atr = if enabled {
+        num_field(mut errors, obj, "max_path_move_atr", "kronos", false, 8.0, .Some(0.5), .Some(100.0))?
+    } else {
+        raw_f64(obj, "max_path_move_atr", 8.0)?
+    }
+    let timeframes = string_list_field(mut errors, obj, "timeframes", "kronos.timeframes", enabled, false)?
+    let exit_watch = parse_exit_watch(obj)?
+    KronosConfig {
+        enabled: enabled
+        model: model
+        tokenizer: tokenizer
+        device: device
+        max_context: max_context
+        lookback: lookback
+        pred_len: pred_len
+        ensemble_runs: ensemble_runs
+        min_agreement: min_agreement
+        max_path_move_atr: max_path_move_atr
+        timeframes: timeframes
+        t: t
+        top_p: top_p
+        sample_count: sample_count
+        min_move_atr: min_move_atr
+        max_path_move_pct: max_path_move_pct
+        htf_confluence: htf_confluence
+        exit_watch: exit_watch
+    }
+}
+
+priv fn parse_news(mut errors: Vec<str>, obj: std.json.Cursor) -> NewsConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "news", false)?
+    let window_before_min = num_field(mut errors, obj, "window_before_min", "news", false, 0.0, .Some(0.0), .Some(1440.0))?
+    let window_after_min = num_field(mut errors, obj, "window_after_min", "news", false, 0.0, .Some(0.0), .Some(1440.0))?
+    let min_impact = raw_str(obj, "min_impact", "High")?
+    NewsConfig {
+        enabled: enabled
+        window_before_min: window_before_min
+        window_after_min: window_after_min
+        min_impact: min_impact
+    }
+}
+
+priv fn parse_telegram(mut errors: Vec<str>, obj: std.json.Cursor) -> TelegramConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "telegram", false)?
+    let bot_token = raw_str(obj, "bot_token", "")?
+    let token_file = raw_str(obj, "token_file", "")?
+    if enabled && bot_token.len() == 0 && token_file.len() == 0 {
+        push_error(mut errors, "telegram: enabled but bot_token and token_file are both empty")
+    }
+    let chat_id = raw_i64(obj, "chat_id", 0)?
+    let max_len = raw_u64(obj, "max_len", 900)?
+    TelegramConfig {
+        enabled: enabled
+        bot_token: bot_token
+        chat_id: chat_id
+        token_file: token_file
+        max_len: max_len
+    }
+}
+
+priv fn parse_ai(mut errors: Vec<str>, obj: std.json.Cursor) -> AiConfig fails { std.json.Bad } {
+    let enabled = bool_field(mut errors, obj, "enabled", "ai", false)?
+    let fail_closed = bool_field(mut errors, obj, "fail_closed", "ai", false)?
+    let threshold = num_field(mut errors, obj, "threshold", "ai", false, 0.0, .Some(0.0), .Some(1.0))?
+    let min_oos_auc = num_field(mut errors, obj, "min_oos_auc", "ai", false, 0.0, .Some(0.0), .Some(1.0))?
+    let model_path = str_field(mut errors, obj, "model_path", "ai", false, "")?
+    let metadata_path = str_field(mut errors, obj, "metadata_path", "ai", false, "")?
+    AiConfig {
+        enabled: enabled
+        fail_closed: fail_closed
+        threshold: threshold
+        min_oos_auc: min_oos_auc
+        model_path: model_path
+        metadata_path: metadata_path
+    }
+}
+
+priv fn build_config(text: str, mut errors: Vec<str>) -> Option<Config> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let cursor = std.json.Cursor.new(bytes)
+    let kind = cursor.kind()?
+    if kind != .Object {
+        push_error(mut errors, "top level: config must be a JSON object")
+        return .None
+    }
+    let root_opt = cursor.next_doc()?
+    let root = match root_opt {
+        .Some(r) => r
+        .None => {
+            push_error(mut errors, "config: malformed JSON")
+            return .None
+        }
+    }
+    let extra = cursor.next_doc()?
+    match extra {
+        .Some(_) => {
+            push_error(mut errors, "config: malformed JSON")
+            return .None
+        }
+        .None => ()
+    }
+    let empty_bytes = std.bytes.of_str("{}")
+    let empty_cursor = std.json.Cursor.new(empty_bytes)
+    let empty_opt = empty_cursor.next_doc()?
+    let empty = match empty_opt {
+        .Some(e) => e
+        .None => {
+            push_error(mut errors, "config: malformed JSON")
+            return .None
+        }
+    }
+    let mt5_obj = match lookup_section(root, "mt5", true, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "mt5: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "mt5: must be an object"); empty }
+    }
+    let trading_obj = match lookup_section(root, "trading", true, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "trading: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "trading: must be an object"); empty }
+    }
+    let agents_obj = match lookup_section(root, "agents", true, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "agents: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "agents: must be an object"); empty }
+    }
+    let risk_obj = match lookup_section(root, "risk", true, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "risk: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "risk: must be an object"); empty }
+    }
+    let strategies_obj = match lookup_section(root, "strategies", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "strategies: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "strategies: must be an object"); empty }
+    }
+    let backtest_obj = match lookup_section(root, "backtest", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "backtest: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "backtest: must be an object"); empty }
+    }
+    let ea_obj = match lookup_section(root, "ea", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "ea: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "ea: must be an object"); empty }
+    }
+    let logging_obj = match lookup_section(root, "logging", true, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "logging: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "logging: must be an object"); empty }
+    }
+    let kronos_obj = match lookup_section(root, "kronos", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "kronos: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "kronos: must be an object"); empty }
+    }
+    let news_obj = match lookup_section(root, "news", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "news: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "news: must be an object"); empty }
+    }
+    let telegram_obj = match lookup_section(root, "telegram", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "telegram: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "telegram: must be an object"); empty }
+    }
+    let ai_obj = match lookup_section(root, "ai", false, empty)? {
+        .Found(c) => c
+        .Missing => { push_error(mut errors, "ai: must be an object"); empty }
+        .Invalid => { push_error(mut errors, "ai: must be an object"); empty }
+    }
+    let mt5 = parse_mt5(mut errors, mt5_obj)?
+    let trading = parse_trading(mut errors, trading_obj)?
+    let agents = parse_agents(mut errors, agents_obj)?
+    let risk_raw = parse_risk(mut errors, risk_obj)?
+    let strategies = parse_strategies(mut errors, strategies_obj)?
+    let backtest = parse_backtest(mut errors, backtest_obj)?
+    let ea = parse_ea(mut errors, ea_obj)?
+    let logging = parse_logging(mut errors, logging_obj)?
+    let kronos = parse_kronos(mut errors, kronos_obj)?
+    let news = parse_news(mut errors, news_obj)?
+    let telegram = parse_telegram(mut errors, telegram_obj)?
+    let ai = parse_ai(mut errors, ai_obj)?
+    if errors.len() > 0 { return .None }
+    let risk = apply_profile(risk_raw, .None)
+    .Some(Config {
+        mt5: mt5
+        trading: trading
+        agents: agents
+        risk: risk
+        strategies: strategies
+        backtest: backtest
+        ea: ea
+        logging: logging
+        kronos: kronos
+        news: news
+        telegram: telegram
+        ai: ai
+    })
+}
+
+pub fn parse_config(text: str) -> Config fails { ConfigErrors } {
+    let errors = Vec.new<str>()
+    let result = try { build_config(text, mut errors)? }
+    match result {
+        .Err(_) => fail ConfigErrors { messages: ["config: malformed JSON"] }
+        .Ok(opt) => {
+            if errors.len() > 0 { fail ConfigErrors { messages: errors } }
+            match opt {
+                .Some(cfg) => cfg
+                .None => fail ConfigErrors { messages: ["config: malformed JSON"] }
+            }
+        }
+    }
+}
+
+pub fn is_funded(cfg: Config) -> bool {
+    cfg.risk.profile == .Funded
+}
+
+pub fn redacted_summary(cfg: Config) -> str {
+    let profile = match cfg.risk.profile {
+        .Standard => "standard"
+        .Funded => "funded"
+    }
+    let symbols = std.text.join(cfg.trading.symbols, ",")
+    let tf = timeframe_label(cfg.trading.timeframe)
+    "profile=${profile} risk_percent_per_trade=${cfg.risk.risk_percent_per_trade} max_notional_leverage_per_position=${cfg.risk.max_notional_leverage_per_position} max_positions=${cfg.risk.max_positions} max_open_same_symbol=${cfg.risk.max_open_same_symbol} max_daily_loss_percent=${cfg.risk.max_daily_loss_percent} max_equity_drawdown_percent=${cfg.risk.max_equity_drawdown_percent} symbols=${symbols} timeframe=${tf} ea_host=${cfg.ea.host} ea_port=${cfg.ea.port} ea_allow_live=${cfg.ea.allow_live} db_file=${cfg.logging.db_file} log_file=${cfg.logging.log_file}"
+}

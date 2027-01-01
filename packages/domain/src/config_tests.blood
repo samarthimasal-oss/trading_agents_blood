@@ -1,0 +1,131 @@
+namespace ta_domain
+
+test "example config validates" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("config.example.json")?
+        let cfg = ta_domain.parse_config(text)?
+        assert cfg.trading.symbol == "XAUUSD"
+        assert cfg.trading.timeframe == .M15
+        assert cfg.ea.allow_live == false
+        assert cfg.risk.profile == .Standard
+    }
+}
+
+test "top-level non-object returns exact error" {
+    try {
+        let _ = ta_domain.parse_config("[]")?
+        assert false
+    } catch {
+        e => {
+            assert e.messages.len() == 1
+            assert e.messages[0] == "top level: config must be a JSON object"
+        }
+    }
+}
+
+test "errors are aggregated" {
+    try {
+        let _ = ta_domain.parse_config("{}")?
+        assert false
+    } catch {
+        e => { assert e.messages.len() >= 3 }
+    }
+}
+
+test "funded profile tightens only downward and re-enables disabled guards" {
+    let base = ta_domain.RiskConfig {
+        profile: .Funded
+        risk_percent_per_trade: 1.0
+        max_notional_leverage_per_position: 3.0
+        max_positions: 10
+        max_open_same_symbol: 5
+        max_daily_loss_percent: 0.0
+        max_equity_drawdown_percent: 20.0
+        ..ta_domain.default_risk_config()
+    }
+    let r = ta_domain.apply_profile(base, .None)
+    assert r.risk_percent_per_trade == 0.25
+    assert r.max_notional_leverage_per_position == 1.0
+    assert r.max_positions == 2
+    assert r.max_open_same_symbol == 1
+    assert r.max_daily_loss_percent == 2.0
+    assert r.max_equity_drawdown_percent == 5.0
+}
+
+test "stricter funded values are preserved" {
+    let base = ta_domain.RiskConfig {
+        profile: .Funded
+        risk_percent_per_trade: 0.10
+        max_positions: 1
+        ..ta_domain.default_risk_config()
+    }
+    let r = ta_domain.apply_profile(base, .None)
+    assert r.risk_percent_per_trade == 0.10
+    assert r.max_positions == 1
+}
+
+test "funded config applies caps after validation" {
+    provide { std.sys.Host } {
+        let base = std.sys.Fs.read_text("config.example.json")?
+        let text = base.replace("\"profile\": \"standard\"", "\"profile\": \"funded\"")
+        let cfg = ta_domain.parse_config(text)?
+        assert cfg.risk.profile == .Funded
+        assert cfg.risk.risk_percent_per_trade == 0.25
+        assert cfg.risk.max_daily_loss_percent == 2.0
+        assert cfg.risk.max_equity_drawdown_percent == 5.0
+        assert ta_domain.is_funded(cfg) == true
+    }
+}
+
+test "invalid ranges and relations aggregate errors" {
+    provide { std.sys.Host } {
+        let base = std.sys.Fs.read_text("config.example.json")?
+        let text = base
+            .replace("\"ema_fast\": 12", "\"ema_fast\": 40")
+            .replace("\"magic\": 260101", "\"magic\": 0")
+            .replace("\"max_positions\": 2", "\"max_positions\": 0")
+        try {
+            let _ = ta_domain.parse_config(text)?
+            assert false
+        } catch {
+            e => {
+                assert e.messages.contains("agents.ema_fast: must be smaller than agents.ema_slow")
+                assert e.messages.contains("trading.magic: below minimum")
+                assert e.messages.contains("risk.max_positions: below minimum")
+            }
+        }
+    }
+}
+
+test "errors never echo secret values" {
+    provide { std.sys.Host } {
+        let base = std.sys.Fs.read_text("config.example.json")?
+        let text = base
+            .replace("\"magic\": 260101", "\"magic\": 0")
+            .replace("\"password\": \"\"", "\"password\": \"super-secret-value\"")
+        try {
+            let _ = ta_domain.parse_config(text)?
+            assert false
+        } catch {
+            e => {
+                assert e.messages.len() > 0
+                let joined = std.text.join(e.messages, "\n")
+                assert !joined.contains("super-secret-value")
+            }
+        }
+    }
+}
+
+test "redacted summary never echoes credentials" {
+    provide { std.sys.Host } {
+        let base = std.sys.Fs.read_text("config.example.json")?
+        let text = base
+            .replace("\"password\": \"\"", "\"password\": \"super-secret-value\"")
+            .replace("PASTE_BOTFATHER_TOKEN_HERE", "tg-secret-token")
+        let cfg = ta_domain.parse_config(text)?
+        let summary = ta_domain.redacted_summary(cfg)
+        assert !summary.contains("super-secret-value")
+        assert !summary.contains("tg-secret-token")
+        assert summary.contains("standard")
+    }
+}

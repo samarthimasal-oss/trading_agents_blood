@@ -1,0 +1,168 @@
+namespace ta_domain
+
+@derive(Eq, Show, Copy)
+pub enum RiskProfile { Standard, Funded }
+
+@derive(Eq, Show, Copy)
+pub struct FundedCaps {
+    pub risk_percent_per_trade: f64
+    pub max_notional_leverage_per_position: f64
+    pub max_positions: u64
+    pub max_open_same_symbol: u64
+    pub max_daily_loss_percent: f64
+    pub max_equity_drawdown_percent: f64
+}
+
+@derive(Eq, Show)
+pub struct RiskConfig {
+    pub profile: RiskProfile
+    pub risk_percent_per_trade: f64
+    pub fixed_lot: f64
+    pub max_notional_leverage_per_position: f64
+    pub max_positions: u64
+    pub max_open_same_symbol: u64
+    pub reconcile_seconds: f64
+    pub max_daily_loss_percent: f64
+    pub max_equity_drawdown_percent: f64
+    pub max_spread_points: f64
+    pub max_spread_points_by_symbol: std.Map<str, f64>
+    pub breakeven_atr: f64
+    pub trailing_atr: f64
+    pub trailing_step_atr: f64
+    pub partial_close_enabled: bool
+    pub partial_close_at_r: f64
+    pub partial_close_pct: f64
+    pub time_stop_minutes: f64
+    pub dead_market_atr_ratio: f64
+    pub trading_hours_utc: Vec<f64>
+    pub min_gap_seconds_between_same_symbol_trades: f64
+    pub funded_account_login: u64
+    pub funded_starting_balance: f64
+    pub funded_validation_trial_id: str
+    pub funded_day_boundary: str
+    pub max_gross_leverage: f64
+    pub max_entry_slippage_atr: f64
+    pub min_stop_atr: f64
+    pub max_stop_atr: f64
+    pub min_rr: f64
+    pub min_margin_level: f64
+    pub min_scale: f64
+    pub soft_loss_scale: f64
+    pub max_daily_trades: u64
+    pub max_loss_streak: u64
+    pub soft_loss_streak: u64
+    pub loss_streak_cooldown_hours: f64
+    pub governor_state_file: str
+}
+
+pub fn funded_caps() -> FundedCaps {
+    FundedCaps {
+        risk_percent_per_trade: 0.25
+        max_notional_leverage_per_position: 1.0
+        max_positions: 2
+        max_open_same_symbol: 1
+        max_daily_loss_percent: 2.0
+        max_equity_drawdown_percent: 5.0
+    }
+}
+
+pub fn default_risk_config() -> RiskConfig {
+    RiskConfig {
+        profile: .Standard
+        risk_percent_per_trade: 0.5
+        fixed_lot: 0.0
+        max_notional_leverage_per_position: 2.5
+        max_positions: 2
+        max_open_same_symbol: 1
+        reconcile_seconds: 300.0
+        max_daily_loss_percent: 3.0
+        max_equity_drawdown_percent: 15.0
+        max_spread_points: 40.0
+        max_spread_points_by_symbol: std.Map.new<str, f64>()
+        breakeven_atr: 1.0
+        trailing_atr: 1.0
+        trailing_step_atr: 0.25
+        partial_close_enabled: true
+        partial_close_at_r: 1.0
+        partial_close_pct: 50.0
+        time_stop_minutes: 0.0
+        dead_market_atr_ratio: 0.62
+        trading_hours_utc: [0.0, 24.0]
+        min_gap_seconds_between_same_symbol_trades: 300.0
+        funded_account_login: 0
+        funded_starting_balance: 0.0
+        funded_validation_trial_id: ""
+        funded_day_boundary: "server"
+        max_gross_leverage: 0.0
+        max_entry_slippage_atr: 0.0
+        min_stop_atr: 0.0
+        max_stop_atr: 0.0
+        min_rr: 0.0
+        min_margin_level: 0.0
+        min_scale: 0.0
+        soft_loss_scale: 0.0
+        max_daily_trades: 0
+        max_loss_streak: 0
+        soft_loss_streak: 0
+        loss_streak_cooldown_hours: 0.0
+        governor_state_file: ""
+    }
+}
+
+pub fn normalize_profile(value: str) -> RiskProfile fails { std.Malformed } {
+    let name = value.trim().lower()
+    if name == "" || name == "standard" { return .Standard }
+    if name == "funded" { return .Funded }
+    fail std.Malformed { at: 0 }
+}
+
+pub fn apply_profile(risk: RiskConfig, profile: Option<RiskProfile>) -> RiskConfig {
+    let effective = match profile {
+        .Some(p) => p
+        .None => risk.profile
+    }
+    if effective == .Standard {
+        return RiskConfig { profile: .Standard, ..risk.clone() }
+    }
+    let caps = funded_caps()
+    let risk_pct = if risk.risk_percent_per_trade.is_nan() || risk.risk_percent_per_trade > caps.risk_percent_per_trade {
+        caps.risk_percent_per_trade
+    } else {
+        risk.risk_percent_per_trade
+    }
+    let notional = if risk.max_notional_leverage_per_position.is_nan() || risk.max_notional_leverage_per_position <= 0.0 || risk.max_notional_leverage_per_position > caps.max_notional_leverage_per_position {
+        caps.max_notional_leverage_per_position
+    } else {
+        risk.max_notional_leverage_per_position
+    }
+    let max_positions = if risk.max_positions > caps.max_positions {
+        caps.max_positions
+    } else {
+        risk.max_positions
+    }
+    let same_symbol = if risk.max_open_same_symbol > caps.max_open_same_symbol {
+        caps.max_open_same_symbol
+    } else {
+        risk.max_open_same_symbol
+    }
+    let daily_loss = if risk.max_daily_loss_percent.is_nan() || risk.max_daily_loss_percent <= 0.0 || risk.max_daily_loss_percent > caps.max_daily_loss_percent {
+        caps.max_daily_loss_percent
+    } else {
+        risk.max_daily_loss_percent
+    }
+    let drawdown = if risk.max_equity_drawdown_percent.is_nan() || risk.max_equity_drawdown_percent <= 0.0 || risk.max_equity_drawdown_percent > caps.max_equity_drawdown_percent {
+        caps.max_equity_drawdown_percent
+    } else {
+        risk.max_equity_drawdown_percent
+    }
+    RiskConfig {
+        profile: .Funded
+        risk_percent_per_trade: risk_pct
+        max_notional_leverage_per_position: notional
+        max_positions: max_positions
+        max_open_same_symbol: same_symbol
+        max_daily_loss_percent: daily_loss
+        max_equity_drawdown_percent: drawdown
+        ..risk.clone()
+    }
+}
