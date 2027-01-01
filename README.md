@@ -80,6 +80,9 @@ and `2` for usage errors. Command errors are written to stderr.
 - `apps/cli` (`tradingagents_cli`): command-line entry point.
 - `docs/legacy_baseline.json` and `docs/parity-matrix.md`: pinned baseline and
   Slice 0 legacy test parity.
+- `docs/agent-handoff.md`: shared OpenCode/Kilo continuation ledger and resume
+  protocol; `docs/design.md` and `docs/plans/` hold the rebuild design and slice
+  plans.
 - `research/legacy/trial1_registration.json`: metadata-only trial registration.
 
 ## Safety

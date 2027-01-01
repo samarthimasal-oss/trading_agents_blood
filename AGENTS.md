@@ -2,6 +2,21 @@
 
 This is a Blood 0.0.28 workspace (`workspace.blood` lists member packages). It is the
 Blood rebuild of `trading_agents`; the legacy Python/React repository stays untouched.
+OpenCode and Kilo share this project through the handoff ledger.
+
+## Resume protocol
+
+1. Read `docs/agent-handoff.md` before doing anything else and continue from its
+   `Next action`.
+2. Sync first: run `git fetch origin`, `git status --short`, and
+   `git pull --ff-only` when clean and behind. Inspect and preserve uncommitted
+   changes as another agent's work.
+3. Complete one verified task at a time. Update `docs/agent-handoff.md` in the
+   same commit with status, verification, and the exact next action; commit and
+   push after every completed task.
+4. If pausing mid-task, record the exact partial state and next command in the
+   handoff and preserve useful work in a commit. Never overwrite another agent's
+   work or force-push.
 
 ## Commands
 
