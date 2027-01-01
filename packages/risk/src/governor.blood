@@ -1,0 +1,22 @@
+namespace ta_risk
+
+@derive(Eq, Show, Copy)
+pub enum GovernorState { Normal, Degraded, Locked }
+
+@derive(Eq, Show)
+pub struct GovernorRecord {
+    pub day: str
+    pub daily_loss_pct: f64
+    pub lockout: bool
+}
+
+pub fn new_record(day: str) -> GovernorRecord {
+    GovernorRecord { day: day.clone(), daily_loss_pct: 0.0, lockout: false }
+}
+
+pub fn check_loss(r: GovernorRecord, max_loss_pct: f64) -> GovernorState {
+    if r.lockout { return GovernorState.Locked }
+    if r.daily_loss_pct >= max_loss_pct { return GovernorState.Locked }
+    if r.daily_loss_pct > max_loss_pct * 0.75 { return GovernorState.Degraded }
+    GovernorState.Normal
+}
