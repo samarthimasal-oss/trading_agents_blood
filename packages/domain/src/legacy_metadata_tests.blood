@@ -1,0 +1,42 @@
+namespace ta_domain
+
+test "baseline manifest pins branch and commit" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("docs/legacy_baseline.json")?
+        let m = ta_domain.parse_baseline_manifest(text)?
+        assert m.schema == 1
+        assert m.branch == "simplify/agent-filters"
+        assert m.commit == "4d06e185aacc9ddfe6176c746a781cf4265c593f"
+        assert m.main_research_commit == "297602bd68d45b659029fa85636fdd1d25c77557"
+        assert m.files.len() > 0
+    }
+}
+
+test "trial1 registration is metadata only and pinned" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("research/legacy/trial1_registration.json")?
+        let r = ta_domain.parse_trial1_registration(text)?
+        assert r.trial_id.starts_with("2026-12-16-legacy-london-tp4")
+        assert r.symbol == "XAUUSD"
+        assert r.timeframe == "M15"
+        assert r.cache_tag == "trial1"
+        assert r.cutoff_utc == "2026-12-16 23:59:00"
+        assert r.earliest_evaluation_utc == "2027-01-27 23:59:00"
+        assert r.registered_code_digest == "af9e062a9b4bdf328e1a0d2ea599f3b57191e685387ff175b06d10343289bc04"
+        assert r.min_trades == 100
+        assert r.expectancy_r_gt == 0.0
+        assert r.beats_baseline_expectancy_r
+        assert r.min_profit_factor == 1.10
+        assert r.max_drawdown_lt_baseline
+        assert r.bootstrap_ci_lower_gt == -0.05
+        assert r.bootstrap_resamples == 5000
+        assert r.bootstrap_block_size == 1
+        assert r.seed == 42
+        assert r.tick_spread_sensitivity_expectancy_r_gt == 0.0
+        assert r.costs.spread_points == 20.0
+        assert r.candidate_overrides.agents.atr_tp_mult == 4.0
+        assert !text.contains("\"trades\"")
+        assert !text.contains("\"pnl\"")
+        assert !text.contains("\"bars\"")
+    }
+}

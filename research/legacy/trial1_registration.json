@@ -1,0 +1,44 @@
+{
+  "trial_id": "2026-12-16-legacy-london-tp4-on-xauusd-m15-restricting-legacy-consens",
+  "family": "legacy_london_tp4",
+  "hypothesis": "On XAUUSD M15, restricting legacy consensus-path entries to London and overlap sessions (07:00-16:00 UTC) and widening the ATR take-profit from 3.0 to 4.0 ATR improves net per-trade expectancy and drawdown versus the unchanged baseline in fresh forward bars, without changing stops, sizing, risk caps, consensus logic or the AI veto.",
+  "symbol": "XAUUSD",
+  "timeframe": "M15",
+  "cache_tag": "trial1",
+  "cutoff_utc": "2026-12-16 23:59:00",
+  "earliest_evaluation_utc": "2027-01-27 23:59:00",
+  "registered_code_digest": "af9e062a9b4bdf328e1a0d2ea599f3b57191e685387ff175b06d10343289bc04",
+  "min_trades": 100,
+  "expectancy_r_gt": 0.0,
+  "beats_baseline_expectancy_r": true,
+  "min_profit_factor": 1.1,
+  "max_drawdown_lt_baseline": true,
+  "bootstrap_ci_lower_gt": -0.05,
+  "bootstrap_resamples": 5000,
+  "bootstrap_block_size": 1,
+  "seed": 42,
+  "tick_spread_sensitivity_expectancy_r_gt": 0.0,
+  "costs": {
+    "spread_points": 20.0,
+    "slippage_points": 2.0,
+    "commission_per_lot_round_turn": 7.0,
+    "start_equity": 100000.0
+  },
+  "baseline_overrides": {
+    "agents": {
+      "atr_tp_mult": 3.0
+    },
+    "risk": {
+      "trading_hours_utc": [0.0, 24.0]
+    }
+  },
+  "candidate_overrides": {
+    "agents": {
+      "atr_tp_mult": 4.0
+    },
+    "risk": {
+      "trading_hours_utc": [7.0, 16.0]
+    }
+  },
+  "candidate_sessions": ["london", "overlap"]
+}

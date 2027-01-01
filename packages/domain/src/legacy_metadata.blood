@@ -1,0 +1,89 @@
+namespace ta_domain
+
+@derive(std.Json)
+pub struct BaselineFile {
+    pub path: str
+    pub sha256: str
+}
+
+@derive(std.Json)
+pub struct BaselineManifest {
+    pub schema: u64
+    pub branch: str
+    pub commit: str
+    pub main_research_commit: str
+    pub files: Vec<BaselineFile>
+}
+
+@derive(std.Json, Copy)
+pub struct Trial1Costs {
+    pub spread_points: f64
+    pub slippage_points: f64
+    pub commission_per_lot_round_turn: f64
+    pub start_equity: f64
+}
+
+@derive(std.Json, Copy)
+pub struct Trial1AgentOverrides {
+    pub atr_tp_mult: f64
+}
+
+@derive(std.Json)
+pub struct Trial1RiskOverrides {
+    pub trading_hours_utc: Vec<f64>
+}
+
+@derive(std.Json)
+pub struct Trial1Overrides {
+    pub agents: Trial1AgentOverrides
+    pub risk: Trial1RiskOverrides
+}
+
+@derive(std.Json)
+pub struct Trial1Registration {
+    pub trial_id: str
+    pub family: str
+    pub hypothesis: str
+    pub symbol: str
+    pub timeframe: str
+    pub cache_tag: str
+    pub cutoff_utc: str
+    pub earliest_evaluation_utc: str
+    pub registered_code_digest: str
+    pub min_trades: u64
+    pub expectancy_r_gt: f64
+    pub beats_baseline_expectancy_r: bool
+    pub min_profit_factor: f64
+    pub max_drawdown_lt_baseline: bool
+    pub bootstrap_ci_lower_gt: f64
+    pub bootstrap_resamples: u64
+    pub bootstrap_block_size: u64
+    pub seed: u64
+    pub tick_spread_sensitivity_expectancy_r_gt: f64
+    pub costs: Trial1Costs
+    pub baseline_overrides: Trial1Overrides
+    pub candidate_overrides: Trial1Overrides
+    pub candidate_sessions: Vec<str>
+}
+
+pub fn parse_baseline_manifest(text: str) -> BaselineManifest fails { std.json.Bad } {
+    std.json.decode<BaselineManifest>(text)?
+}
+
+pub fn parse_trial1_registration(text: str) -> Trial1Registration fails { std.json.Bad } {
+    let reg = std.json.decode<Trial1Registration>(text)?
+    let cutoff_res = try { parse_utc(reg.cutoff_utc)? }
+    let cutoff = match cutoff_res {
+        .Ok(v) => v
+        .Err(_) => fail std.json.Bad { at: 0, expected: "valid UTC cutoff timestamp", found: .Missing }
+    }
+    let earliest_res = try { parse_utc(reg.earliest_evaluation_utc)? }
+    let earliest = match earliest_res {
+        .Ok(v) => v
+        .Err(_) => fail std.json.Bad { at: 0, expected: "valid UTC earliest evaluation timestamp", found: .Missing }
+    }
+    if earliest.ns <= cutoff.ns {
+        fail std.json.Bad { at: 0, expected: "earliest evaluation after cutoff", found: .Missing }
+    }
+    reg
+}
