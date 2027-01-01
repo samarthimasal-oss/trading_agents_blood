@@ -1,0 +1,28 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum Mode { LeanLive, HistoricalReplay }
+
+@derive(Eq, Show, Copy)
+pub struct Policy {
+    pub mode: Mode
+    pub use_dead_market_filter: bool
+    pub use_cooldown: bool
+    pub use_live_management: bool
+}
+
+pub fn lean_policy() -> Policy {
+    Policy { mode: Mode.LeanLive, use_dead_market_filter: false, use_cooldown: false, use_live_management: false }
+}
+
+pub fn replay_policy() -> Policy {
+    Policy { mode: Mode.HistoricalReplay, use_dead_market_filter: true, use_cooldown: true, use_live_management: true }
+}
+
+pub fn lean_live_gates() -> Vec<str> {
+    let out = Vec.new<str>()
+    out.push("dead_market_filter")
+    out.push("cooldown")
+    out.push("live_management")
+    out
+}
