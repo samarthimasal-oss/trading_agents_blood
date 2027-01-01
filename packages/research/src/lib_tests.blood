@@ -1,0 +1,5 @@
+namespace ta_research
+
+test "research package version" {
+    assert ta_research.version() == "0.1.0"
+}
