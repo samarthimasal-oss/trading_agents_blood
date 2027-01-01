@@ -1,0 +1,5 @@
+namespace ta_market
+
+test "market package version" {
+    assert ta_market.version() == "0.1.0"
+}
