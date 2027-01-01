@@ -1,0 +1,5 @@
+namespace ta_execution
+
+test "execution package version" {
+    assert ta_execution.version() == "0.1.0"
+}

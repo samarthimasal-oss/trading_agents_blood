@@ -1,0 +1,19 @@
+namespace ta_execution
+
+@derive(Eq, Show, Copy)
+pub enum ReconcileResult { Match, Missing, Mismatch, Unknown }
+
+@derive(Eq, Show)
+pub struct Position {
+    pub symbol: str
+    pub qty: f64
+    pub avg_price: f64
+}
+
+pub fn reconcile(broker_qty: f64, expected_qty: f64) -> ReconcileResult {
+    let diff = (broker_qty - expected_qty).abs()
+    if diff < 1e-9 { return ReconcileResult.Match }
+    if expected_qty == 0.0 { return ReconcileResult.Missing }
+    if broker_qty < 0.0 { return ReconcileResult.Unknown }
+    ReconcileResult.Mismatch
+}
