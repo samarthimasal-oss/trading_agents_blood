@@ -1,0 +1,11 @@
+namespace ta_strategies
+
+test "replay long pays back the difference" {
+    let closes: Vec<f64> = [10.0, 10.0, 20.0]
+    let entries: Vec<u64> = [0]
+    let exits: Vec<u64> = [2]
+    let cfg = ta_strategies.ReplayConfig { commission: 0.0, slippage: 0.0 }
+    let r = ta_strategies.replay_long(closes, entries, exits, cfg)
+    assert r.trades.len() == 1
+    assert r.pnl == 10.0
+}

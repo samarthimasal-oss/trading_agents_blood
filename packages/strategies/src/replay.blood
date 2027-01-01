@@ -1,0 +1,54 @@
+namespace ta_strategies
+
+@derive(Eq, Show, Copy)
+pub enum Side { Buy, Sell }
+
+@derive(Eq, Show, Copy)
+pub struct Trade {
+    pub entry_ts: u64
+    pub exit_ts: u64
+    pub side: Side
+    pub entry_price: f64
+    pub exit_price: f64
+    pub pnl: f64
+}
+
+@derive(Eq, Show, Copy)
+pub struct ReplayConfig {
+    pub commission: f64
+    pub slippage: f64
+}
+
+@derive(Eq, Show)
+pub struct ReplayResult {
+    pub trades: Vec<Trade>
+    pub pnl: f64
+    pub win_count: u64
+}
+
+pub fn replay_long(closes: Vec<f64>, entries: Vec<u64>, exits: Vec<u64>, cfg: ReplayConfig) -> ReplayResult {
+    let trades = Vec.new<Trade>()
+    let total: f64 = 0.0
+    let wins: u64 = 0
+    let ei: u64 = 0
+    let xi: u64 = 0
+    while ei < entries.len() && xi < exits.len() {
+        if exits[xi] <= entries[ei] {
+            xi = xi + 1
+            continue
+        }
+        let i = entries[ei]
+        let x = exits[xi]
+        if i + 1 >= closes.len() { ei = ei + 1; continue }
+        if x >= closes.len() { xi = xi + 1; continue }
+        let entry = closes[i] + cfg.slippage
+        let exitp = closes[x] - cfg.slippage - cfg.commission
+        let pnl = exitp - entry
+        if pnl > 0.0 { wins = wins + 1 }
+        total += pnl
+        trades.push(Trade { entry_ts: i, exit_ts: x, side: Side.Buy, entry_price: entry, exit_price: exitp, pnl: pnl })
+        ei = ei + 1
+        xi = xi + 1
+    }
+    ReplayResult { trades: trades, pnl: total, win_count: wins }
+}
