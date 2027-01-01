@@ -1,0 +1,13 @@
+namespace ta_broker
+
+@derive(Eq, Show, Copy)
+pub enum ProtocolMsg { Hello, Heartbeat, Intent, Ack, Reject, PositionUpdate, CloseRequest, ReconcileRequest, ReconcileResult, Halt, Resume, Resync }
+
+@derive(Eq, Show, Copy)
+pub struct FakeBroker {
+    pub connected: bool
+    pub latency_ms: u64
+}
+
+pub fn new_fake() -> FakeBroker { FakeBroker { connected: true, latency_ms: 0 } }
+pub fn is_connected(b: FakeBroker) -> bool { b.connected }
