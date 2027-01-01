@@ -1,0 +1,5 @@
+namespace ta_risk
+
+test "risk package version" {
+    assert ta_risk.version() == "0.1.0"
+}
