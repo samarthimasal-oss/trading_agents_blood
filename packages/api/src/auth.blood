@@ -3,9 +3,15 @@ namespace ta_api
 @derive(Eq, Show, Copy)
 pub enum AuthStatus { Ok, Missing, Wrong }
 
+/// Constant-time token equality. Empty expected or provided tokens never match.
+pub fn token_ok(expected: str, provided: str) -> bool {
+    if expected.is_empty() || provided.is_empty() { return false }
+    std.crypto.ct_eq(std.bytes.of_str(provided), std.bytes.of_str(expected))
+}
+
 pub fn check_token(expected: str, provided: str) -> AuthStatus {
     if provided.is_empty() { return AuthStatus.Missing }
-    if provided == expected { return AuthStatus.Ok }
+    if token_ok(expected, provided) { return AuthStatus.Ok }
     AuthStatus.Wrong
 }
 
@@ -16,25 +22,45 @@ pub fn redact_token(token: str) -> str {
     return "${shown}...${tail}"
 }
 
+priv fn bearer_value(header: str) -> Option<str> {
+    if header.len() < 7 { return .None }
+    let prefix = std.text.lower(header[0..7])
+    if prefix != "bearer " { return .None }
+    .Some(header[7..header.len()].trim())
+}
+
 /// Constant-time bearer check. Returns true when the `Authorization: Bearer <token>`
-/// header matches `expected` without an early exit on content or length.
+/// header matches `expected`.
 pub fn bearer_ok(expected: str, header: str) -> bool {
-    let prefix = "Bearer "
-    if !header.starts_with(prefix) { return false }
-    let token = header[prefix.len()..header.len()]
-    let a = std.bytes.of_str(token)
-    let b = std.bytes.of_str(expected)
-    std.crypto.ct_eq(a, b)
+    match bearer_value(header) {
+        .Some(token) => token_ok(expected, token),
+        .None => false,
+    }
 }
 
 /// Bearer token extracted from an `Authorization` header, or empty when absent/malformed.
 pub fn bearer_from(header: str) -> str {
-    let prefix = "Bearer "
-    if !header.starts_with(prefix) { return "" }
-    header[prefix.len()..header.len()]
+    match bearer_value(header) {
+        .Some(token) => token,
+        .None => "",
+    }
+}
+
+/// Supplied dashboard token: bearer header first, else `X-Dashboard-Token` fallback.
+pub fn supplied_token(auth_header: str, dashboard_token_header: str) -> str {
+    match bearer_value(auth_header) {
+        .Some(token) => token,
+        .None => dashboard_token_header.trim(),
+    }
 }
 
 /// Mutation guard: require `X-Dashboard-Request: 1` and a non-empty `Idempotency-Key`.
 pub fn mutation_headers_ok(dashboard_request: str, idempotency_key: str) -> bool {
-    dashboard_request == "1" && !idempotency_key.is_empty()
+    dashboard_request == "1" && !idempotency_key.trim().is_empty()
+}
+
+/// Idempotency keys must be non-empty after trimming and at most 200 characters.
+pub fn idempotency_key_ok(idempotency_key: str) -> bool {
+    let key = idempotency_key.trim()
+    !key.is_empty() && key.len() <= 200
 }

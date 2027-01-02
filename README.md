@@ -1,17 +1,20 @@
 # trading_agents_blood
 
 Blood-native rebuild of the legacy `trading_agents` control plane and runtime. The
-repository targets Blood `0.0.28` (pinned in `workspace.blood`) and ships Slice 0:
-domain configuration and risk rules, SQLite/JSON state, secret auditing, a legacy
-migration dry-run planner, and the `tradingagents` CLI skeleton.
+repository targets Blood `0.0.28` (pinned in `workspace.blood`) and has completed
+Slices 0-5 (foundation, market/causality, strategies/replay, risk/governor/guardian,
+broker/execution, research/validation) plus the first Slice 6 API increment (bearer
+auth/login/me, legacy nested error envelope, security headers, mutation guards,
+idempotency conflict checks, and honest degraded health checks).
 
 MT5 remains the broker execution boundary and executes MQL5 EAs only; the legacy
 `mql5/` companion stays broker-side. This repository replaces the legacy Python,
 React, and Flask control plane and runtime.
 
-Status: Slice 0 foundation. The CLI is dry-run/read-only and live trading is
-disabled. Funded position size remains `0.00`, and the legacy `trial1` trial stays
-sealed until `2027-01-27 23:59:00` UTC. No Python, Node, `package.json`,
+Status: Slice 6 in progress (API data services, WebSocket, job queue, and runner
+supervisor still being wired); UI and operations/forecast slices follow. Live
+trading is disabled, funded position size remains `0.00`, and the legacy `trial1`
+trial stays sealed until `2027-01-27 23:59:00` UTC. No Python, Node, `package.json`,
 `requirements.txt`, or `node_modules` are used in this repository.
 
 ## Build and test

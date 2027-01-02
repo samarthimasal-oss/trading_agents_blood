@@ -13,17 +13,24 @@ test "api version" {
 
 test "bearer check accepts matching token" {
     assert bearer_ok("s3cret", "Bearer s3cret")
+    assert bearer_ok("s3cret", "bearer s3cret")
+    assert token_ok("s3cret", "s3cret")
 }
 
 test "bearer check rejects missing and wrong tokens" {
     assert !bearer_ok("s3cret", "")
     assert !bearer_ok("s3cret", "Bearer wrong")
     assert !bearer_ok("s3cret", "Basic s3cret")
+    assert !bearer_ok("", "Bearer ")
+    assert !token_ok("", "")
+    assert !token_ok("s3cret", "")
 }
 
 test "bearer extraction returns empty when malformed" {
     assert bearer_from("Bearer abc") == "abc"
     assert bearer_from("Basic abc") == ""
+    assert supplied_token("Bearer abc", "fallback") == "abc"
+    assert supplied_token("", " fallback ") == "fallback"
 }
 
 test "mutation guard requires both headers" {
@@ -31,6 +38,9 @@ test "mutation guard requires both headers" {
     assert !mutation_headers_ok("", "key-1")
     assert !mutation_headers_ok("1", "")
     assert !mutation_headers_ok("0", "key-1")
+    assert idempotency_key_ok(" key ")
+    assert !idempotency_key_ok("   ")
+    assert !idempotency_key_ok("")
 }
 
 test "redact token keeps short and long forms safe" {
@@ -50,14 +60,42 @@ test "health is public and reports loopback only" {
     }
 }
 
+test "security headers are attached to responses" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let ok = http.call(.Get, "/api/health")
+        assert ok.header("x-content-type-options") == .Some("nosniff")
+        assert ok.header("x-frame-options") == .Some("DENY")
+        assert ok.header("referrer-policy") == .Some("no-referrer")
+        assert ok.header("cross-origin-opener-policy") == .Some("same-origin")
+        assert ok.header("cache-control") == .Some("no-store")
+        match ok.header("content-security-policy") {
+            .Some(policy) => assert policy.contains("default-src 'self'")
+            .None => assert false
+        }
+        let unauthorized = http.call(.Get, "/api/v1/system/info")
+        assert unauthorized.status == 401u16
+        assert unauthorized.header("x-frame-options") == .Some("DENY")
+        let missing = http.call(.Get, "/api/v1/nope", "authorization: Bearer test-token")
+        assert missing.status == 404u16
+        assert missing.header("x-frame-options") == .Some("DENY")
+    }
+}
+
 test "protected routes require bearer token" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let res = http.call(.Get, "/api/v1/system/info")
         assert res.status == 401u16
+        let body: ErrorBody = std.json.decode<ErrorBody>(body_text(res))?
+        assert body.error.code == "unauthorized"
+        assert body.error.message == "a valid dashboard bearer token is required"
+        match body.error.detail {
+            .None => ()
+            .Some(_) => assert false
+        }
     }
 }
 
-test "protected routes accept bearer token" {
+test "protected routes accept bearer token and dashboard token fallback" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let res = http.call(.Get, "/api/v1/system/info", "authorization: Bearer test-token")
         assert res.status == 200u16
@@ -65,6 +103,84 @@ test "protected routes accept bearer token" {
         assert body.auth_required
         assert !body.live
         assert body.funded_size == 0.0
+        let fallback = http.call(.Get, "/api/v1/system/info", "x-dashboard-token: test-token")
+        assert fallback.status == 200u16
+    }
+}
+
+test "login accepts the local token without echoing it" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let ok = http.call(.Post, "/api/v1/auth/login", "content-type: application/json", "{\"token\":\"test-token\"}")
+        assert ok.status == 200u16
+        let text = body_text(ok)
+        assert !text.contains("test-token")
+        let body: LoginResponse = std.json.decode<LoginResponse>(text)?
+        assert body.ok
+        assert body.token_type == "bearer"
+        assert body.auth_required
+        let bad = http.call(.Post, "/api/v1/auth/login", "content-type: application/json", "{\"token\":\"nope\"}")
+        assert bad.status == 401u16
+        let err: ErrorBody = std.json.decode<ErrorBody>(body_text(bad))?
+        assert err.error.code == "unauthorized"
+        let empty = http.call(.Post, "/api/v1/auth/login", "content-type: application/json", "{}")
+        assert empty.status == 401u16
+        let malformed = http.call(.Post, "/api/v1/auth/login", "content-type: application/json", "{broken")
+        assert malformed.status == 422u16
+        let merr: ErrorBody = std.json.decode<ErrorBody>(body_text(malformed))?
+        assert merr.error.code == "validation_error"
+    }
+}
+
+test "auth me requires auth and reports local scope" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let missing = http.call(.Get, "/api/v1/auth/me")
+        assert missing.status == 401u16
+        let res = http.call(.Get, "/api/v1/auth/me", "authorization: Bearer test-token")
+        assert res.status == 200u16
+        let body: MeResponse = std.json.decode<MeResponse>(body_text(res))?
+        assert body.authenticated
+        assert body.auth_required
+        assert body.scope == "local"
+        assert body.mode == "stopped"
+    }
+}
+
+test "auth disabled mode allows requests but keeps mutation guards" {
+    provide { TradingApi(move ""), std.sys.Clock.Live } {
+        let me = http.call(.Get, "/api/v1/auth/me")
+        assert me.status == 200u16
+        let body: MeResponse = std.json.decode<MeResponse>(body_text(me))?
+        assert body.authenticated
+        assert !body.auth_required
+        let login = http.call(.Post, "/api/v1/auth/login", "content-type: application/json", "{\"token\":\"\"}")
+        assert login.status == 200u16
+        let lbody: LoginResponse = std.json.decode<LoginResponse>(body_text(login))?
+        assert lbody.ok
+        assert lbody.token_type == "none"
+        assert !lbody.auth_required
+        let positions = http.call(.Get, "/api/v1/positions")
+        assert positions.status == 503u16
+        let guard = http.call(.Post, "/api/v1/runner/start")
+        assert guard.status == 400u16
+        let gbody: ErrorBody = std.json.decode<ErrorBody>(body_text(guard))?
+        assert gbody.error.code == "missing_request_header"
+    }
+}
+
+test "health v1 is public and reports every check degraded honestly" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let res = http.call(.Get, "/api/v1/health")
+        assert res.status == 200u16
+        let body: HealthV1 = std.json.decode<HealthV1>(body_text(res))?
+        assert body.status == "degraded"
+        assert !body.checks.database.ok
+        assert !body.checks.mt5.ok
+        assert !body.checks.bridge.listening
+        assert !body.checks.runner.ok
+        assert body.checks.runner.mode == "unknown"
+        assert body.checks.token.ok
+        assert body.checks.token.required
+        assert !body.checks.config.ok
     }
 }
 
@@ -79,21 +195,50 @@ test "trial status stays sealed and metadata only" {
     }
 }
 
-test "unwired data endpoints report unavailable" {
+test "unwired data endpoints report nested unavailable errors" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let res = http.call(.Get, "/api/v1/positions", "authorization: Bearer test-token")
         assert res.status == 503u16
         let body: ErrorBody = std.json.decode<ErrorBody>(body_text(res))?
-        assert body.error == "unavailable"
+        assert body.error.code == "unavailable"
+        assert body.error.message == "data source not wired"
+        match body.error.detail {
+            .Some(value) => assert value.as_str() == .Some("data source not wired")
+            .None => assert false
+        }
     }
 }
 
-test "mutations require dashboard request and idempotency key" {
+test "mutations require dashboard request header" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let res = http.call(.Post, "/api/v1/runner/start", "authorization: Bearer test-token")
-        assert res.status == 403u16
-        let res2 = http.call(.Post, "/api/v1/runner/start", "authorization: Bearer test-token\r\nx-dashboard-request: 1")
-        assert res2.status == 403u16
+        assert res.status == 400u16
+        let body: ErrorBody = std.json.decode<ErrorBody>(body_text(res))?
+        assert body.error.code == "missing_request_header"
+        let res2 = http.call(.Post, "/api/v1/runner/start",
+            "authorization: Bearer test-token\r\nx-dashboard-request: 0\r\nidempotency-key: k")
+        assert res2.status == 400u16
+    }
+}
+
+test "mutations require an idempotency key and bound its length" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let missing = http.call(.Post, "/api/v1/runner/start",
+            "authorization: Bearer test-token\r\nx-dashboard-request: 1")
+        assert missing.status == 400u16
+        let mbody: ErrorBody = std.json.decode<ErrorBody>(body_text(missing))?
+        assert mbody.error.code == "missing_idempotency_key"
+        let long_key: str = ""
+        let i: u64 = 0u64
+        while i < 201u64 {
+            long_key = "${long_key}k"
+            i = i + 1u64
+        }
+        let headers = "authorization: Bearer test-token\r\nx-dashboard-request: 1\r\nidempotency-key: ${long_key}"
+        let too_long = http.call(.Post, "/api/v1/runner/start", headers)
+        assert too_long.status == 400u16
+        let lbody: ErrorBody = std.json.decode<ErrorBody>(body_text(too_long))?
+        assert lbody.error.code == "invalid_idempotency_key"
     }
 }
 
@@ -103,7 +248,7 @@ test "runner start refuses when funded size is zero" {
             "authorization: Bearer test-token\r\nx-dashboard-request: 1\r\nidempotency-key: start-1")
         assert res.status == 403u16
         let body: ErrorBody = std.json.decode<ErrorBody>(body_text(res))?
-        assert body.error == "not_funded"
+        assert body.error.code == "not_funded"
     }
 }
 
@@ -115,6 +260,18 @@ test "runner start is idempotent for the same key" {
         let second = http.call(.Post, "/api/v1/runner/start", headers)
         assert second.status == 403u16
         assert second.header("idempotent-replayed") == .Some("true")
+    }
+}
+
+test "idempotency key conflict across actions returns 409" {
+    provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let headers = "authorization: Bearer test-token\r\nx-dashboard-request: 1\r\nidempotency-key: shared-key"
+        let first = http.call(.Post, "/api/v1/runner/stop", headers)
+        assert first.status == 200u16
+        let conflict = http.call(.Post, "/api/v1/risk/reset-guardian", headers)
+        assert conflict.status == 409u16
+        let body: ErrorBody = std.json.decode<ErrorBody>(body_text(conflict))?
+        assert body.error.code == "idempotency_conflict"
     }
 }
 
@@ -134,7 +291,7 @@ test "runner stop clears live state and is idempotent" {
 test "emergency close is idempotent and records the action" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let headers = "authorization: Bearer test-token\r\nx-dashboard-request: 1\r\nidempotency-key: emg-1"
-        let first = http.call(.Post, "/api/v1/emergency-close", headers)
+        let first = http.call(.Post, "/api/v1/risk/emergency-close", headers)
         assert first.status == 200u16
         let body: Receipt = std.json.decode<Receipt>(body_text(first))?
         assert body.action == "emergency_close"
@@ -151,21 +308,16 @@ test "reset guardian is idempotent" {
         assert first.status == 200u16
         let body: Receipt = std.json.decode<Receipt>(body_text(first))?
         assert body.action == "reset_guardian"
-        let second = http.call(.Post, "/api/v1/reset-guardian", headers)
+        let second = http.call(.Post, "/api/v1/risk/reset-guardian", headers)
         assert second.header("idempotent-replayed") == .Some("true")
     }
 }
 
-test "unknown routes return 404 after auth" {
+test "unknown routes return 404" {
     provide { TradingApi(move "test-token"), std.sys.Clock.Live } {
         let res = http.call(.Get, "/api/v1/nope", "authorization: Bearer test-token")
         assert res.status == 404u16
+        let body: ErrorBody = std.json.decode<ErrorBody>(body_text(res))?
+        assert body.error.code == "not_found"
     }
 }
-
-
-
-
-
-
-
