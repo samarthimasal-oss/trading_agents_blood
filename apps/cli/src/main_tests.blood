@@ -81,3 +81,15 @@ test "api unknown or invalid option is usage error" {
         e => { assert e is CliError.Usage }
     }
 }
+
+test "parse console default and options" {
+    let d = tradingagents_cli.parse_cli(["console"])?
+    assert d == .Console { root: "state", page: "overview" }
+    let o = tradingagents_cli.parse_cli(["console", "--root", "tmp", "--page", "risk"])?
+    assert o == .Console { root: "tmp", page: "risk" }
+}
+
+test "console unknown page is only a runtime error, parse accepts any page token" {
+    let c = tradingagents_cli.parse_cli(["console", "--page", "nope"])?
+    assert c == .Console { root: "state", page: "nope" }
+}

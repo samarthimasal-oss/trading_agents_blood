@@ -1,9 +1,11 @@
 Package {
     name: "ta_ui"
     version: "0.1.0"
-    caps: []
-    test_caps: [.Env, .Fs]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+    test_caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
     deps: [
         Dep { name: "ta_domain", source: .Path { path: "../domain" } }
+        Dep { name: "ta_api", source: .Path { path: "../api" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

@@ -1,0 +1,97 @@
+namespace ta_ui
+
+pub enum LoadState {
+    Waiting,
+    Unavailable { code: str, message: str },
+    Unreadable { reason: str },
+    Data { body: str },
+}
+
+pub fn load_state_text(state: LoadState) -> str {
+    match state {
+        .Waiting => "waiting for data...",
+        .Unavailable { code, message } => "unavailable: ${code} (${message})",
+        .Unreadable { reason } => "unreadable: ${reason}",
+        .Data { .. } => "ok",
+    }
+}
+
+pub fn load_is_ready(state: LoadState) -> bool {
+    match state {
+        .Data { .. } => true,
+        .Waiting => false,
+        .Unavailable { .. } => false,
+        .Unreadable { .. } => false,
+    }
+}
+
+pub fn body_text(res: http.Response) -> str {
+    match res.body {
+        .Text(s) => s.clone(),
+        _ => "",
+    }
+}
+
+pub struct FetchOutcome {
+    pub status: u16,
+    pub body: str,
+}
+
+pub fn fetch_outcome(status: u16, body: str) -> FetchOutcome {
+    FetchOutcome { status: status, body: body.clone() }
+}
+
+priv fn error_code_body(body: str) -> (str, str) {
+    match try { std.json.decode<ta_api.ErrorBody>(body)? } {
+        .Ok(err) => (err.error.code.clone(), err.error.message.clone()),
+        .Err(_) => ("unknown", body.clone()),
+    }
+}
+
+pub fn classify(status: u16, body: str) -> LoadState {
+    if status == 200u16 {
+        return .Data { body: body.clone() }
+    }
+    if status == 401u16 {
+        return .Unavailable { code: "unauthorized", message: "a valid dashboard bearer token is required" }
+    }
+    let (code, message) = error_code_body(body)
+    .Unavailable { code: code, message: message }
+}
+
+pub fn render_page(page: Page, state: LoadState) -> str {
+    let title = page_title(page)
+    let out = "== ${title} (${page_path(page)}) ==\n"
+    match state {
+        .Waiting => {
+            out = "${out}status: waiting for data...\n"
+        }
+        .Unreadable { reason } => {
+            out = "${out}status: unreadable — ${reason}\n"
+        }
+        .Unavailable { code, message } => {
+            out = "${out}status: unavailable — ${code}: ${message}\n"
+        }
+        .Data { body } => {
+            out = "${out}status: ok\n"
+            out = "${out}${body}\n"
+        }
+    }
+    out
+}
+
+pub fn render_nav(current: Page) -> str {
+    let out = "pages: "
+    let n = PAGE_COUNT
+    let idx: u64 = 0u64
+    while idx < n {
+        let p = page_at(idx)
+        if p == current {
+            out = "${out}[${page_title(p)}] "
+        } else {
+            out = "${out}${page_title(p)} "
+        }
+        idx = idx + 1u64
+    }
+    out
+}

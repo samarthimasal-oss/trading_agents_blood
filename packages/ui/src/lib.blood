@@ -1,3 +1,22 @@
 namespace ta_ui
 
 pub fn version() -> str { "0.1.0" }
+
+pub fn render_page_live(token: str, page: Page) -> str needs { http.App } {
+    let state = fetch_page(token, page)
+    let out = render_nav(page)
+    out = "${out}\n\n"
+    out = "${out}${render_page(page, state)}"
+    out
+}
+
+pub fn render_all(token: str) -> str needs { http.App } {
+    let out = ""
+    let i: u64 = 0u64
+    while i < PAGE_COUNT {
+        let page = page_at(i)
+        out = "${out}${render_page_live(token, page)}\n"
+        i = i + 1u64
+    }
+    out
+}

@@ -1,0 +1,139 @@
+namespace ta_ui
+
+@derive(std.Eq, std.Copy)
+pub enum Page {
+    Overview,
+    RiskCentre,
+    Settings,
+    LiveTrading,
+    Committee,
+    AiVeto,
+    StrategyDesk,
+    MarketIntelligence,
+    Backtesting,
+    LearningCentre,
+    SignalFunnel,
+    TradeJournal,
+    MathDiagnostics,
+    SystemLogs,
+    EdgeAdaptation,
+    Login,
+    LeanLedger,
+}
+
+pub const PAGE_COUNT: u64 = 17u64
+
+pub fn page_title(page: Page) -> str {
+    match page {
+        .Overview => "Overview"
+        .RiskCentre => "Risk Centre"
+        .Settings => "Settings"
+        .LiveTrading => "Live Trading"
+        .Committee => "Committee"
+        .AiVeto => "AI Veto"
+        .StrategyDesk => "Strategy Desk"
+        .MarketIntelligence => "Market Intelligence"
+        .Backtesting => "Backtesting"
+        .LearningCentre => "Learning Centre"
+        .SignalFunnel => "Signal Funnel"
+        .TradeJournal => "Trade Journal"
+        .MathDiagnostics => "Math Diagnostics"
+        .SystemLogs => "System & Logs"
+        .EdgeAdaptation => "Edge Adaptation"
+        .Login => "Login"
+        .LeanLedger => "Lean Ledger"
+    }
+}
+
+pub fn page_path(page: Page) -> str {
+    match page {
+        .Overview => "/api/v1/overview"
+        .RiskCentre => "/api/v1/risk"
+        .Settings => "/api/v1/settings"
+        .LiveTrading => "/api/v1/account"
+        .Committee => "/api/v1/committee"
+        .AiVeto => "/api/v1/ai/status"
+        .StrategyDesk => "/api/v1/strategies"
+        .MarketIntelligence => "/api/v1/market/overview"
+        .Backtesting => "/api/v1/backtests"
+        .LearningCentre => "/api/v1/learning/summary"
+        .SignalFunnel => "/api/v1/funnel"
+        .TradeJournal => "/api/v1/decisions"
+        .MathDiagnostics => "/api/v1/math/diagnostics"
+        .SystemLogs => "/api/v1/system/logs"
+        .EdgeAdaptation => "/api/v1/edge/status"
+        .Login => "/api/v1/auth/me"
+        .LeanLedger => "/api/v1/system/info"
+    }
+}
+
+pub fn page_index(page: Page) -> u64 {
+    match page {
+        .Overview => 0u64
+        .RiskCentre => 1u64
+        .Settings => 2u64
+        .LiveTrading => 3u64
+        .Committee => 4u64
+        .AiVeto => 5u64
+        .StrategyDesk => 6u64
+        .MarketIntelligence => 7u64
+        .Backtesting => 8u64
+        .LearningCentre => 9u64
+        .SignalFunnel => 10u64
+        .TradeJournal => 11u64
+        .MathDiagnostics => 12u64
+        .SystemLogs => 13u64
+        .EdgeAdaptation => 14u64
+        .Login => 15u64
+        .LeanLedger => 16u64
+    }
+}
+
+pub fn page_at(index: u64) -> Page {
+    match index {
+        0u64 => .Overview
+        1u64 => .RiskCentre
+        2u64 => .Settings
+        3u64 => .LiveTrading
+        4u64 => .Committee
+        5u64 => .AiVeto
+        6u64 => .StrategyDesk
+        7u64 => .MarketIntelligence
+        8u64 => .Backtesting
+        9u64 => .LearningCentre
+        10u64 => .SignalFunnel
+        11u64 => .TradeJournal
+        12u64 => .MathDiagnostics
+        13u64 => .SystemLogs
+        14u64 => .EdgeAdaptation
+        15u64 => .Login
+        16u64 => .LeanLedger
+        _ => .Overview
+    }
+}
+
+pub fn page_prev(page: Page) -> Page {
+    let i = page_index(page)
+    if i == 0u64 {
+        .LeanLedger
+    } else {
+        page_at(i - 1u64)
+    }
+}
+
+pub fn page_next(page: Page) -> Page {
+    let i = page_index(page)
+    if i + 1u64 >= PAGE_COUNT {
+        .Overview
+    } else {
+        page_at(i + 1u64)
+    }
+}
+
+pub fn page_is_first(page: Page) -> bool {
+    page_index(page) == 0u64
+}
+
+pub fn page_is_last(page: Page) -> bool {
+    page_index(page) + 1u64 >= PAGE_COUNT
+}

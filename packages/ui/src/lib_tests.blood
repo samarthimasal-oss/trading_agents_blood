@@ -1,5 +1,152 @@
 namespace ta_ui
 
-test "ui package version" {
-    assert ta_ui.version() == "0.1.0"
+test "page model covers 17 pages && navigates cyclically" {
+    assert PAGE_COUNT == 17u64
+    assert page_title(.Overview) == "Overview"
+    assert page_path(.LiveTrading) == "/api/v1/account"
+    assert page_index(.LeanLedger) == 16u64
+    assert page_at(0) == .Overview
+    assert page_at(16) == .LeanLedger
+    assert page_next(.Overview) == .RiskCentre
+    assert page_next(.LeanLedger) == .Overview
+    assert page_prev(.Overview) == .LeanLedger
+    assert page_is_first(.Overview)
+    assert page_is_last(.LeanLedger)
+    assert !page_is_first(.RiskCentre)
+}
+
+test "load state text && readiness" {
+    assert load_state_text(.Waiting) == "waiting for data..."
+    assert load_state_text(.Unavailable { code: "x", message: "y" }) == "unavailable: x (y)"
+    assert !load_is_ready(.Waiting)
+    assert !load_is_ready(.Unavailable { code: "x", message: "y" })
+    assert load_is_ready(.Data { body: "{}" })
+}
+
+test "classify maps 200 to data && 503 to unavailable" {
+    let ok = classify(200u16, "{\"status\":\"ok\"}")
+    assert match ok {
+        .Data { body } => body == "{\"status\":\"ok\"}",
+        _ => false,
+    }
+    let unavailable = classify(503u16, "{\"error\":{\"code\":\"unavailable\",\"message\":\"data source not wired\"}}")
+    assert match unavailable {
+        .Unavailable { code, message } => code == "unavailable" && message == "data source not wired",
+        _ => false,
+    }
+    let unauthorized = classify(401u16, "{}")
+    assert match unauthorized {
+        .Unavailable { code, .. } => code == "unauthorized",
+        _ => false,
+    }
+}
+
+test "render page shows unavailable state without synthesising data" {
+    let out = render_page(.RiskCentre, .Unavailable { code: "unavailable", message: "data source not wired" })
+    assert out.contains("Risk Centre")
+    assert out.contains("/api/v1/risk")
+    assert out.contains("status: unavailable")
+    assert out.contains("unavailable")
+    let waiting = render_page(.Overview, .Waiting)
+    assert waiting.contains("status: waiting for data...")
+    let unreadable = render_page(.Settings, .Unreadable { reason: "corrupt json" })
+    assert unreadable.contains("status: unreadable")
+    assert unreadable.contains("corrupt json")
+}
+
+test "render page includes raw body for ok data" {
+    let out = render_page(.Overview, .Data { body: "{\"status\":\"ok\"}" })
+    assert out.contains("status: ok")
+    assert out.contains("{\"status\":\"ok\"}")
+}
+
+test "render nav marks current page && lists all" {
+    let nav = render_nav(.Committee)
+    assert nav.contains("[Committee]")
+    assert nav.contains("Overview")
+    assert nav.contains("Lean Ledger")
+}
+
+test "confirmation requires typed dangerous action word" {
+    assert is_dangerous("runner/start")
+    assert is_dangerous("emergency-close")
+    assert is_dangerous("reset-guardian")
+    assert !is_dangerous("runner/stop")
+    assert confirmation_word("runner/start") == "RUNNER/START_CONFIRM"
+    assert confirm("runner/start", "RUNNER/START_CONFIRM")
+    assert !confirm("runner/start", "runner/start")
+    assert !confirm("runner/start", "")
+    assert !confirm("runner/stop", "RUNNER/START_CONFIRM")
+}
+
+test "login posts the token && surfaces 401 on bad token" {
+    provide { ta_api.TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let good = login("test-token")
+        assert good.status == 200u16
+        let bad = login("wrong")
+        assert bad.status == 401u16
+    }
+}
+
+test "fetch page returns unavailable for unwired data routes" {
+    provide { ta_api.TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let state = fetch_page("test-token", .RiskCentre)
+        assert match state {
+            .Unavailable { .. } => true,
+            _ => false,
+        }
+        let overview = fetch_page("test-token", .Overview)
+        assert match overview {
+            .Unavailable { .. } => true,
+            _ => false,
+        }
+        let me = fetch_page("test-token", .Login)
+        assert match me {
+            .Data { .. } => true,
+            _ => false,
+        }
+        let info = fetch_page("test-token", .LeanLedger)
+        assert match info {
+            .Data { .. } => true,
+            _ => false,
+        }
+    }
+}
+
+test "fetch page without token is unauthorized" {
+    provide { ta_api.TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let state = fetch_page("", .Overview)
+        assert match state {
+            .Unavailable { code, .. } => code == "unauthorized",
+            _ => false,
+        }
+    }
+}
+
+test "mutate requires confirmation && enforces idempotency guards" {
+    provide { ta_api.TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let start = mutate("test-token", "runner/start", "key-1")
+        assert start.needs_confirmation
+        assert start.status == 403u16
+        assert start.body.contains("not_funded")
+        let stop = mutate("test-token", "runner/stop", "key-2")
+        assert !stop.needs_confirmation
+        assert stop.status == 200u16
+        let replay = mutate("test-token", "runner/stop", "key-2")
+        assert replay.status == 200u16
+        let conflict = mutate("test-token", "runner/start", "key-2")
+        assert conflict.status == 409u16
+    }
+}
+
+test "render all pages emits every title" {
+    provide { ta_api.TradingApi(move "test-token"), std.sys.Clock.Live } {
+        let all = render_all("test-token")
+        assert all.contains("Overview")
+        assert all.contains("Risk Centre")
+        assert all.contains("Live Trading")
+        assert all.contains("Lean Ledger")
+        assert all.contains("Login")
+        assert all.contains("status: unavailable")
+    }
 }

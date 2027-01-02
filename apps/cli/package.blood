@@ -9,6 +9,7 @@ Package {
         Dep { name: "ta_ops", source: .Path { path: "../../packages/ops" }, caps: [.Env, .Fs, .Process] }
         Dep { name: "ta_quant", source: .Path { path: "../../packages/quant" } }
         Dep { name: "ta_api", source: .Path { path: "../../packages/api" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "ta_ui", source: .Path { path: "../../packages/ui" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

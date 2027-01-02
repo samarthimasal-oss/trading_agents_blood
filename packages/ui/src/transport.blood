@@ -1,0 +1,173 @@
+namespace ta_ui
+
+pub const DANGEROUS_ACTIONS: Vec<str> = ["runner/start", "emergency-close", "reset-guardian"]
+
+pub fn is_dangerous(action: str) -> bool {
+    let target = action.trim()
+    let i: u64 = 0u64
+    let n = DANGEROUS_ACTIONS.len()
+    let idx: u64 = i
+    while idx < n {
+        if DANGEROUS_ACTIONS[idx] == target {
+            return true
+        }
+        idx = idx + 1u64
+    }
+    false
+}
+
+pub fn confirmation_word(action: str) -> str {
+    let upper = std.text.ascii_upper_str(action)
+    "${upper}_CONFIRM"
+}
+
+pub fn confirm(action: str, typed: str) -> bool {
+    typed.trim() == confirmation_word(action)
+}
+
+priv fn get_json(token: str, path: str) -> FetchOutcome needs { http.App } {
+    let res = http.call(.Get, path, "authorization: Bearer ${token}")
+    fetch_outcome(res.status, body_text(res))
+}
+
+pub struct PostRequest {
+    pub token: str,
+    pub path: str,
+    pub body: str,
+    pub idem_key: str,
+}
+
+priv fn post_json(req: PostRequest) -> FetchOutcome needs { http.App } {
+    let headers = "authorization: Bearer ${req.token}\r\nx-dashboard-request: 1\r\nidempotency-key: ${req.idem_key}"
+    let res = http.call(.Post, req.path, headers, req.body)
+    fetch_outcome(res.status, body_text(res))
+}
+
+pub fn fetch_overview(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/overview")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_risk(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/risk")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_settings(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/settings")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_account(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/account")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_committee(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/committee")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_ai_status(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/ai/status")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_strategies(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/strategies")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_market_overview(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/market/overview")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_backtests(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/backtests")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_learning_summary(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/learning/summary")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_funnel(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/funnel")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_decisions(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/decisions")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_math_diagnostics(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/math/diagnostics")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_system_logs(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/system/logs")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_edge_status(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/edge/status")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_me(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/auth/me")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_system_info(token: str) -> LoadState needs { http.App } {
+    let o = get_json(token, "/api/v1/system/info")
+    classify(o.status, o.body)
+}
+
+pub fn fetch_page(token: str, page: Page) -> LoadState needs { http.App } {
+    match page {
+        .Overview => fetch_overview(token),
+        .RiskCentre => fetch_risk(token),
+        .Settings => fetch_settings(token),
+        .LiveTrading => fetch_account(token),
+        .Committee => fetch_committee(token),
+        .AiVeto => fetch_ai_status(token),
+        .StrategyDesk => fetch_strategies(token),
+        .MarketIntelligence => fetch_market_overview(token),
+        .Backtesting => fetch_backtests(token),
+        .LearningCentre => fetch_learning_summary(token),
+        .SignalFunnel => fetch_funnel(token),
+        .TradeJournal => fetch_decisions(token),
+        .MathDiagnostics => fetch_math_diagnostics(token),
+        .SystemLogs => fetch_system_logs(token),
+        .EdgeAdaptation => fetch_edge_status(token),
+        .Login => fetch_me(token),
+        .LeanLedger => fetch_system_info(token),
+    }
+}
+
+pub fn login(token: str) -> FetchOutcome needs { http.App } {
+    let body = std.json.encode(ta_api.LoginRequest { token: token.clone() })
+    let headers = "content-type: application/json"
+    let res = http.call(.Post, "/api/v1/auth/login", headers, body)
+    fetch_outcome(res.status, body_text(res))
+}
+
+pub struct MutateOutcome {
+    pub ok: bool,
+    pub status: u16,
+    pub body: str,
+    pub needs_confirmation: bool,
+}
+
+pub fn mutate(token: str, action: str, idem_key: str) -> MutateOutcome needs { http.App } {
+    let dangerous = is_dangerous(action)
+    let path = "/api/v1/${action}"
+    let body = "{}"
+    let o = post_json(PostRequest { token: token.clone(), path: path, body: body, idem_key: idem_key.clone() })
+    MutateOutcome { ok: o.status == 200u16, status: o.status, body: o.body, needs_confirmation: dangerous }
+}
