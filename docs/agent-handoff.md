@@ -25,9 +25,10 @@ abruptly.
   routes, or market query-param routes yet. Forecast baseline, ops watchdog,
   and UI packages are still stubs.
 - In progress: Slice 6 API parity (real data services/routes, `/ws`, Lean
-  routes, backtest job queue, runner supervisor), then Slice 7 UI pages, then
-  Slice 8 ops/forecast/CLI wiring. Parity matrix rows for remaining legacy test
-  files still need updating.
+  routes, backtest job queue, runner supervisor) is the remaining API work; then
+  Slice 8 ops/forecast/CLI wiring. Slice 7 UI is complete as a headless console
+  (above); a native window/sidebar/canvas remains manual-walkthrough only.
+  Parity matrix rows for remaining legacy test files still need updating.
 - CLI `api` command complete (commit 92eddc0, rebased onto 281e9e5 as a5972ca):
   `tradingagents api [--root <dir>] [--port <n>]` serves the loopback HTTP
   control room on 127.0.0.1 (default port 8766). Token comes from
@@ -40,12 +41,29 @@ abruptly.
   existing state dir (64 hex chars). CLI now declares `ta_api` + `http` deps
   with Net/Scheduler caps and three new parse tests (121 total).
 - Branch: `main`
-- Last completed commit: a5972ca (cli: add api server command with loopback HTTP control room)
+- Last completed commit: 0956b29 (ui: add headless ta_ui console package and console CLI command)
 - Working tree: clean at the last completed task
 - Verification: `blood pkg lock` (7 verified deps), `blood check` ok, `blood lint`
-  (0 findings), `blood test` (121 passed, 0 failed, 0 refused; 47 executed, 74
+  (0 findings), `blood test` (134 passed, 0 failed, 0 refused; 48 executed, 86
   cached), `blood build tradingagents_cli.main -o tradingagents.exe` ok. Legacy
   frozen paths/config/state unchanged; `trial1` remains sealed.
+- Slice 7 UI complete for the headless console: `packages/ui` (`ta_ui`) models all
+  17 views (15 control-room pages + Login + Lean Ledger) with cyclic navigation,
+  an honest `LoadState` renderer (Waiting/Unavailable/Unreadable/Data — never
+  synthesises data), in-memory dispatch to the real `ta_api.TradingApi` app via
+  `http.call`, bearer login, and typed-confirmation gating for dangerous actions
+  (`runner/start`, `emergency-close`, `reset-guardian` → `<ACTION>_CONFIRM`) with
+  idempotency. CLI gains `console [--root <dir>] [--page <name>]` (resolves token
+  from `TRADING_AGENTS_DASHBOARD_AUTH=off` or `state/dashboard_token.txt`,
+  never printed). Smoke-verified: 15 data pages render `status: unavailable —
+  data source not wired`; Login/Lean Ledger render live `ok` JSON; unknown page
+  exits 2; `runner/start` mutation returns 403 `not_funded`. Blood 0.0.28 has no
+  GUI toolkit, so the native window/sidebar/canvas remain manual-walkthrough only;
+  the design's acceptance (headless outline/text tests for pages and
+  unavailable/waiting/error states) is met.
+- Note: a real-socket `http.Client` transport (loopback-allowed Reactor config) is
+  still unwired; the console uses in-memory dispatch, which exercises the same
+  real handlers and auth/idempotency logic.
 - Active checkout: `C:\Users\Samarth\OneDrive\Documents\Default Project\trading_agents_blood`
   (was at e7b9061; the primary `...\trading_agents_blood` clone is canonical at
   a5972ca). Remote `origin/main` also received 281e9e5 (OpenCode API
