@@ -11,6 +11,7 @@ pub enum CliCommand {
     MigrateDryRun { from: str, to: str }
     QuantKelly { win_rate: f64, payoff: f64 }
     QuantReport { path: str }
+    Api { root: str, port: u16 }
 }
 
 @derive(Eq, Show)
@@ -34,6 +35,13 @@ pub fn usage() -> str {
         "  migrate --from <legacy> --to <blood> --dry-run"
         "  quant kelly --win-rate <p> --payoff <b>"
         "  quant report --path <returns.csv>"
+        "  api [--root <state-dir>] [--port <n>]"
+        ""
+        "api starts the loopback HTTP control room on 127.0.0.1:<port> (default 8766)."
+        "It requires a bearer token (set TRADING_AGENTS_DASHBOARD_AUTH=off for loopback"
+        "local use, or a token in state/dashboard_token.txt). Mutations need"
+        "X-Dashboard-Request: 1 and Idempotency-Key. Live stays disabled unless"
+        "funded size is positive and the trial has passed."
     ], "\n")
 }
 
@@ -156,6 +164,34 @@ priv fn parse_quant_command(args: Vec<str>) -> CliCommand fails { CliError } {
     }
 }
 
+priv fn parse_api_command(args: Vec<str>) -> CliCommand fails { CliError } {
+    let root = "state"
+    let port: u16 = 8766u16
+    let i: u64 = 1
+    let n = args.len()
+    while i < n {
+        if args[i] == "--root" {
+            if i + 1 >= n {
+                fail CliError.Usage { detail: "api --root requires a directory" }
+            }
+            root = args[i + 1].clone()
+            i = i + 2
+        } else if args[i] == "--port" {
+            if i + 1 >= n {
+                fail CliError.Usage { detail: "api --port requires a number" }
+            }
+            port = std.num.parse_u16(args[i + 1]) ?? 0u16
+            if port == 0u16 {
+                fail CliError.Usage { detail: "api --port requires a non-zero port" }
+            }
+            i = i + 2
+        } else {
+            fail CliError.Usage { detail: "api: unknown argument ${args[i]}" }
+        }
+    }
+    .Api { root, port }
+}
+
 pub fn parse_cli(args: Vec<str>) -> CliCommand fails { CliError } {
     if args.len() == 0 {
         return .Help
@@ -187,6 +223,9 @@ pub fn parse_cli(args: Vec<str>) -> CliCommand fails { CliError } {
     }
     if command == "quant" {
         return parse_quant_command(args)?
+    }
+    if command == "api" {
+        return parse_api_command(args)?
     }
     fail CliError.Unknown { command: command }
 }
@@ -383,6 +422,94 @@ priv fn run_quant_report(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     0
 }
 
+priv fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let raw: Vec<u8> = std.sys.Random.bytes(32u64)?
+    let digest: [u8; 32] = [0u8; 32]
+    let k: u64 = 0
+    while k < 32u64 {
+        digest[k] = raw[k]
+        k = k + 1
+    }
+    std.enc.hex_32(digest)
+}
+
+priv fn regenerate(path: str) -> str needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.os.Errno } {
+    let generated = new_token()?
+    std.sys.write_text(path, "${generated}\n")?
+    generated
+}
+
+priv fn read_token_or_create(path: str) -> str needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.os.Errno } {
+    let exists = try {
+        std.sys.Fs.lstat(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+    if exists {
+        let text = try {
+            std.sys.Fs.read_text(path)?
+        } catch {
+            std.sys.IoError { .. } => regenerate(path)?
+            std.Malformed { .. } => regenerate(path)?
+        }
+        let trimmed = text.trim()
+        if trimmed.is_empty() {
+            regenerate(path)?
+        } else {
+            trimmed
+        }
+    } else {
+        regenerate(path)?
+    }
+}
+
+priv fn run_api(root: str, port: u16) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Stdio, std.sys.Random } {
+    let env_off = std.sys.Env.var("TRADING_AGENTS_DASHBOARD_AUTH")
+    let token = if env_off == .Some("off") {
+        "loopback-local"
+    } else {
+        let path = std.path.join(root, "state/dashboard_token.txt")
+        let existing = try {
+            read_token_or_create(path)?
+        } catch {
+            std.sys.IoError { .. } => {
+                print_error("api: cannot read or create dashboard token")
+                return 1
+            }
+            std.os.Errno { .. } => {
+                print_error("api: cannot generate dashboard token")
+                return 1
+            }
+        }
+        if existing.is_empty() {
+            print_error("api: empty dashboard token")
+            return 1
+        }
+        existing
+    }
+    if token.is_empty() {
+        print_error("api: empty dashboard token")
+        return 1
+    }
+    provide { ta_api.TradingApi(move token) } {
+        let served = try {
+            http.serve(port)?
+            0
+        } catch {
+            std.sys.IoError { .. } => {
+                print_error("api: cannot listen on 127.0.0.1:${port}")
+                1
+            }
+            e => {
+                print_error("api: server failed: ${std.text.show(e)}")
+                1
+            }
+        }
+        served
+    }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
@@ -403,6 +530,7 @@ pub fn main() -> u8 {
             .MigrateDryRun { from, to } => run_migrate_dry_run(from, to)
             .QuantKelly { win_rate, payoff } => run_quant_kelly(win_rate, payoff)
             .QuantReport { path } => run_quant_report(path)
+            .Api { root, port } => run_api(root, port)
         }
     }
 }

@@ -2,11 +2,13 @@ Package {
     name: "tradingagents_cli"
     version: "0.1.0"
     entry: "tradingagents_cli.main"
-    caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     deps: [
         Dep { name: "ta_domain", source: .Path { path: "../../packages/domain" } }
         Dep { name: "ta_state", source: .Path { path: "../../packages/state" }, caps: [.Clock, .Fs, .Random, .Stdio] }
         Dep { name: "ta_ops", source: .Path { path: "../../packages/ops" }, caps: [.Env, .Fs, .Process] }
         Dep { name: "ta_quant", source: .Path { path: "../../packages/quant" } }
+        Dep { name: "ta_api", source: .Path { path: "../../packages/api" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

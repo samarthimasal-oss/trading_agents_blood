@@ -53,3 +53,31 @@ test "quant incomplete command is usage error" {
         e => { assert e is CliError.Usage }
     }
 }
+
+test "parse api default and options" {
+    let d = tradingagents_cli.parse_cli(["api"])?
+    assert d == .Api { root: "state", port: 8766 }
+    let o = tradingagents_cli.parse_cli(["api", "--root", "tmp", "--port", "9000"])?
+    assert o == .Api { root: "tmp", port: 9000 }
+}
+
+test "api unknown or invalid option is usage error" {
+    try {
+        let _ = tradingagents_cli.parse_cli(["api", "--bogus"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+    try {
+        let _ = tradingagents_cli.parse_cli(["api", "--port"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+    try {
+        let _ = tradingagents_cli.parse_cli(["api", "--port", "0"])?
+        assert false
+    } catch {
+        e => { assert e is CliError.Usage }
+    }
+}
