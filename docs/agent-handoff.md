@@ -28,19 +28,29 @@ abruptly.
   routes, backtest job queue, runner supervisor), then Slice 7 UI pages, then
   Slice 8 ops/forecast/CLI wiring. Parity matrix rows for remaining legacy test
   files still need updating.
+- CLI `api` command complete (commit 92eddc0, rebased onto 281e9e5 as a5972ca):
+  `tradingagents api [--root <dir>] [--port <n>]` serves the loopback HTTP
+  control room on 127.0.0.1 (default port 8766). Token comes from
+  `TRADING_AGENTS_DASHBOARD_AUTH=off` or `state/dashboard_token.txt` (created
+  with 32 random bytes hex-encoded when missing; never printed). Verified live:
+  `/api/health` 200, `/api/v1/trial/status` 200 sealed metadata-only with token
+  / 401 without, mutation POST 403 without `X-Dashboard-Request`+
+  `Idempotency-Key`, and 403 `not_funded` for runner/start while funded size is
+  0.00 and the sealed trial has not passed. Token file auto-created in an
+  existing state dir (64 hex chars). CLI now declares `ta_api` + `http` deps
+  with Net/Scheduler caps and three new parse tests (121 total).
 - Branch: `main`
-- Last completed commit: this commit (Slice 6 auth/error/security parity)
+- Last completed commit: a5972ca (cli: add api server command with loopback HTTP control room)
 - Working tree: clean at the last completed task
 - Verification: `blood pkg lock` (7 verified deps), `blood check` ok, `blood lint`
-  (0 findings), `blood test` (119 passed, 0 failed, 0 refused; 43 executed, 76
+  (0 findings), `blood test` (121 passed, 0 failed, 0 refused; 47 executed, 74
   cached), `blood build tradingagents_cli.main -o tradingagents.exe` ok. Legacy
   frozen paths/config/state unchanged; `trial1` remains sealed.
 - Active checkout: `C:\Users\Samarth\OneDrive\Documents\Default Project\trading_agents_blood`
-  (synced to `e7b9061`). Secondary clone at
-  `C:\Users\Samarth\Documents\trading_agents_blood` is also at `e7b9061` but has
-  uncommitted edits in `apps/cli/package.blood` and `apps/cli/src/main.blood`
-  (partial `api` CLI command attempt). Preserve/inspect them as another agent's
-  work before touching CLI; do not overwrite.
+  (was at e7b9061; the primary `...\trading_agents_blood` clone is canonical at
+  a5972ca). Remote `origin/main` also received 281e9e5 (OpenCode API
+  auth/error/security parity) which was rebased through; no conflicting CLI
+  edits were present remotely.
 
 ## Next action
 
